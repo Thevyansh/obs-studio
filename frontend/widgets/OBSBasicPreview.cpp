@@ -1850,7 +1850,7 @@ static void DrawSquareAtPos(float x, float y, float pixelRatio)
 	gs_matrix_pop();
 }
 
-static void DrawCircleAtPos(gs_vertbuffer_t *circle, float x, float y, float pixelRatio)
+static void DrawCircleAtPos(gs_vertbuffer_t *circle, float x, float y, float pixelRatio, gs_eparam_t *colParam)
 {
 	struct vec3 pos;
 	vec3_set(&pos, x, y, 0.0f);
@@ -1859,16 +1859,32 @@ static void DrawCircleAtPos(gs_vertbuffer_t *circle, float x, float y, float pix
 	gs_matrix_get(&matrix);
 	vec3_transform(&pos, &pos, &matrix);
 
+	// 1. Draw outer circle (cyan border)
+	const struct vec4 cyan = {0.0f, 0.7f, 1.0f, 1.0f};
+	gs_effect_set_vec4(colParam, &cyan);
+
 	gs_matrix_push();
 	gs_matrix_identity();
 	gs_matrix_translate(&pos);
-
-	gs_matrix_translate3f(-HANDLE_RADIUS * 1.25f * pixelRatio, -HANDLE_RADIUS * 1.25f * pixelRatio, 0.0f);
-	gs_matrix_scale3f(HANDLE_RADIUS * 2.50f * pixelRatio, HANDLE_RADIUS * 2.50f * pixelRatio, 1.0f);
+	gs_matrix_translate3f(-HANDLE_RADIUS * 1.50f * pixelRatio, -HANDLE_RADIUS * 1.50f * pixelRatio, 0.0f);
+	gs_matrix_scale3f(HANDLE_RADIUS * 3.00f * pixelRatio, HANDLE_RADIUS * 3.00f * pixelRatio, 1.0f);
 
 	gs_load_vertexbuffer(circle);
 	gs_draw(GS_TRISTRIP, 0, 0);
+	gs_matrix_pop();
 
+	// 2. Draw inner circle (white fill)
+	const struct vec4 white = {1.0f, 1.0f, 1.0f, 1.0f};
+	gs_effect_set_vec4(colParam, &white);
+
+	gs_matrix_push();
+	gs_matrix_identity();
+	gs_matrix_translate(&pos);
+	gs_matrix_translate3f(-HANDLE_RADIUS * 0.90f * pixelRatio, -HANDLE_RADIUS * 0.90f * pixelRatio, 0.0f);
+	gs_matrix_scale3f(HANDLE_RADIUS * 1.80f * pixelRatio, HANDLE_RADIUS * 1.80f * pixelRatio, 1.0f);
+
+	gs_load_vertexbuffer(circle);
+	gs_draw(GS_TRISTRIP, 0, 0);
 	gs_matrix_pop();
 }
 
@@ -2256,13 +2272,10 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 				float nx = visualRadius / size.x;
 				float ny = visualRadius / size.y;
 
-				const struct vec4 cyan = {0.0f, 0.7f, 1.0f, 1.0f};
-				gs_effect_set_vec4(colParam, &cyan);
-
-				DrawCircleAtPos(prev->circleFill, nx, ny, pixelRatio);
-				DrawCircleAtPos(prev->circleFill, 1.0f - nx, ny, pixelRatio);
-				DrawCircleAtPos(prev->circleFill, nx, 1.0f - ny, pixelRatio);
-				DrawCircleAtPos(prev->circleFill, 1.0f - nx, 1.0f - ny, pixelRatio);
+				DrawCircleAtPos(prev->circleFill, nx, ny, pixelRatio, colParam);
+				DrawCircleAtPos(prev->circleFill, 1.0f - nx, ny, pixelRatio, colParam);
+				DrawCircleAtPos(prev->circleFill, nx, 1.0f - ny, pixelRatio, colParam);
+				DrawCircleAtPos(prev->circleFill, 1.0f - nx, 1.0f - ny, pixelRatio, colParam);
 
 				// Reset to red color for other operations
 				gs_effect_set_vec4(colParam, &red);
