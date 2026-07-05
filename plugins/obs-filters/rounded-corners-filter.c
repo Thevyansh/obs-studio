@@ -86,7 +86,7 @@ static void rounded_corners_render(void *data, gs_effect_t *effect)
 	} else {
 		const enum gs_color_format format = gs_get_format_from_space(source_space);
 		if (obs_source_process_filter_begin_with_color_space(filter->context, format, source_space,
-								     OBS_ALLOW_DIRECT_RENDERING)) {
+								     0)) {
 			filter->texwidth = (float)obs_source_get_width(obs_filter_get_target(filter->context));
 			filter->texheight = (float)obs_source_get_height(obs_filter_get_target(filter->context));
 
