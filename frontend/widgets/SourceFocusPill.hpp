@@ -24,6 +24,7 @@ private slots:
 	void OnVisibilityToggled();
 	void OnCropToggled();
 	void OnRotateClicked();
+	void OnCornersToggled();
 	void OnFiltersClicked();
 	void OnPropertiesClicked();
 
@@ -35,6 +36,7 @@ private:
 	QPushButton *visibilityButton = nullptr;
 	QPushButton *cropButton = nullptr;
 	QPushButton *rotateButton = nullptr;
+	QPushButton *cornersButton = nullptr;
 	QPushButton *filtersButton = nullptr;
 	QPushButton *propertiesButton = nullptr;
 };

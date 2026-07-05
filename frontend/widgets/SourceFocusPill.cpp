@@ -80,6 +80,12 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	rotateButton->setIcon(QIcon(":/res/images/rotate_white.svg"));
 	layout->addWidget(rotateButton);
 
+	cornersButton = new QPushButton(this);
+	cornersButton->setCheckable(true);
+	cornersButton->setToolTip(QTStr("Rounded Corners"));
+	cornersButton->setIcon(QIcon(":/res/images/rounded_corners_white.svg"));
+	layout->addWidget(cornersButton);
+
 	// Vertical separator line 2
 	QFrame *sep2 = new QFrame(this);
 	sep2->setFrameShape(QFrame::VLine);
@@ -104,6 +110,7 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	connect(visibilityButton, &QPushButton::clicked, this, &SourceFocusPill::OnVisibilityToggled);
 	connect(cropButton, &QPushButton::clicked, this, &SourceFocusPill::OnCropToggled);
 	connect(rotateButton, &QPushButton::clicked, this, &SourceFocusPill::OnRotateClicked);
+	connect(cornersButton, &QPushButton::clicked, this, &SourceFocusPill::OnCornersToggled);
 	connect(filtersButton, &QPushButton::clicked, this, &SourceFocusPill::OnFiltersClicked);
 	connect(propertiesButton, &QPushButton::clicked, this, &SourceFocusPill::OnPropertiesClicked);
 }
@@ -138,9 +145,26 @@ void SourceFocusPill::UpdateState(obs_sceneitem_t *item)
 	// Disable editing options if locked
 	cropButton->setEnabled(!isLocked);
 	rotateButton->setEnabled(!isLocked);
+	cornersButton->setEnabled(!isLocked);
 	
 	// Synchronize crop button state with persistentCropMode
 	cropButton->setChecked(preview->persistentCropMode);
+
+	// Synchronize corners button state with rounded corners filter
+	obs_source_t *source = obs_sceneitem_get_source(item);
+	struct FindData {
+		obs_source_t *found;
+	} data = {nullptr};
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *p) {
+			FindData *d = (FindData *)p;
+			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+				d->found = filter;
+			}
+		},
+		&data);
+	cornersButton->setChecked(data.found && obs_source_enabled(data.found));
 
 	show();
 }
@@ -210,6 +234,48 @@ void SourceFocusPill::OnRotateClicked()
 	
 	// Keep the pill in sync with new rotation
 	preview->UpdateFocusPill();
+}
+
+void SourceFocusPill::OnCornersToggled()
+{
+	if (!currentItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(currentItem);
+	if (!source) return;
+
+	struct FindData {
+		obs_source_t *found;
+	} data = {nullptr};
+
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *p) {
+			FindData *d = (FindData *)p;
+			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+				d->found = filter;
+			}
+		},
+		&data);
+
+	if (data.found) {
+		// Toggle enabled state of existing filter
+		bool enabled = obs_source_enabled(data.found);
+		obs_source_set_enabled(data.found, !enabled);
+	} else {
+		// Create and add new rounded corners filter with default 40px radius
+		obs_data_t *settings = obs_data_create();
+		obs_data_set_int(settings, "radius", 40);
+
+		obs_source_t *filter = obs_source_create("rounded_corners_filter", "Rounded Corners", settings, nullptr);
+		if (filter) {
+			obs_source_filter_add(source, filter);
+			obs_source_release(filter);
+		}
+		obs_data_release(settings);
+	}
+
+	// Redraw preview
+	preview->update();
 }
 
 void SourceFocusPill::OnFiltersClicked()
