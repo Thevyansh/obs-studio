@@ -176,9 +176,26 @@ void SourceFocusPill::OnLockToggled()
 	if (!currentItem) return;
 
 	bool locked = lockButton->isChecked();
+
+	OBSBasic *main = OBSBasic::Get();
+	obs_scene_t *scene = main->GetCurrentScene();
+	OBSDataAutoRelease undo_data = obs_scene_save_transform_states(scene, true);
+
 	obs_sceneitem_set_locked(currentItem, locked);
 
-	// Force preview redraw
+	OBSDataAutoRelease redo_data = obs_scene_save_transform_states(scene, true);
+
+	auto undo_redo = [](const std::string &data) {
+		obs_scene_load_transform_states(data.c_str());
+		OBSBasicPreview::Get()->update();
+		OBSBasicPreview::Get()->UpdateFocusPill();
+	};
+	main->undo_s.add_action(
+		QTStr(locked ? "Undo.Lock" : "Undo.Unlock"),
+		undo_redo, undo_redo,
+		obs_data_get_json(undo_data),
+		obs_data_get_json(redo_data));
+
 	preview->update();
 }
 
@@ -186,12 +203,27 @@ void SourceFocusPill::OnVisibilityToggled()
 {
 	if (!currentItem) return;
 
-	// In OBS, visibility toggle is checked when hidden in SourceTreeItem,
-	// but here we toggle actual visibility.
 	bool visible = !visibilityButton->isChecked();
+
+	OBSBasic *main = OBSBasic::Get();
+	obs_scene_t *scene = main->GetCurrentScene();
+	OBSDataAutoRelease undo_data = obs_scene_save_transform_states(scene, true);
+
 	obs_sceneitem_set_visible(currentItem, visible);
-	
-	// Force preview redraw
+
+	OBSDataAutoRelease redo_data = obs_scene_save_transform_states(scene, true);
+
+	auto undo_redo = [](const std::string &data) {
+		obs_scene_load_transform_states(data.c_str());
+		OBSBasicPreview::Get()->update();
+		OBSBasicPreview::Get()->UpdateFocusPill();
+	};
+	main->undo_s.add_action(
+		QTStr(visible ? "Undo.ShowSceneItem" : "Undo.HideSceneItem"),
+		undo_redo, undo_redo,
+		obs_data_get_json(undo_data),
+		obs_data_get_json(redo_data));
+
 	preview->update();
 }
 
@@ -430,6 +462,27 @@ void CornersSubPanel::OnToggleToggled()
 		toggleButton->setChecked(!enabled);
 		toggleButton->setIcon(QIcon(!enabled ? ":/res/images/visible_white.svg" : ":/res/images/invisible_white.svg"));
 		toggleButton->setToolTip(!enabled ? QTStr("Turn Off Rounded Corners") : QTStr("Turn On Rounded Corners"));
+
+		// Register Undo/Redo Action
+		const char *filter_uuid = obs_source_get_uuid(data.found);
+		OBSBasic *main = OBSBasic::Get();
+		
+		auto undo_redo = [](const std::string &uuid, bool val) {
+			OBSSourceAutoRelease filter = obs_get_source_by_uuid(uuid.c_str());
+			if (filter) {
+				obs_source_set_enabled(filter, val);
+			}
+			OBSBasicPreview *preview = OBSBasicPreview::Get();
+			if (preview) {
+				preview->update();
+				preview->UpdateFocusPill();
+			}
+		};
+		main->undo_s.add_action(
+			QTStr(!enabled ? "Undo.ShowSceneItem" : "Undo.HideSceneItem"),
+			std::bind(undo_redo, std::placeholders::_1, enabled),
+			std::bind(undo_redo, std::placeholders::_1, !enabled),
+			filter_uuid, filter_uuid);
 	}
 
 	preview->update();
@@ -457,6 +510,58 @@ void CornersSubPanel::OnRemoveClicked()
 		&data);
 
 	if (data.found) {
+		const char *source_uuid = obs_source_get_uuid(source);
+		const char *filter_name = obs_source_get_name(data.found);
+		obs_data_t *settings = obs_source_get_settings(data.found);
+		std::string settings_json(obs_data_get_json(settings));
+		obs_data_release(settings);
+
+		auto undo_action = [](const std::string &suuid, const std::string &fname, const std::string &sjson) {
+			OBSSourceAutoRelease src = obs_get_source_by_uuid(suuid.c_str());
+			if (src) {
+				OBSDataAutoRelease setts = obs_data_create_from_json(sjson.c_str());
+				obs_source_t *filt = obs_source_create("rounded_corners_filter", fname.c_str(), setts, nullptr);
+				if (filt) {
+					obs_source_filter_add(src, filt);
+					obs_source_release(filt);
+				}
+			}
+			OBSBasicPreview *preview = OBSBasicPreview::Get();
+			if (preview) {
+				preview->update();
+				preview->UpdateFocusPill();
+			}
+		};
+
+		auto redo_action = [](const std::string &suuid) {
+			OBSSourceAutoRelease src = obs_get_source_by_uuid(suuid.c_str());
+			if (src) {
+				struct FindData {
+					obs_source_t *found;
+				} d = {nullptr};
+				obs_source_enum_filters(src, [](obs_source_t *, obs_source_t *filter, void *p) {
+					if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+						((FindData*)p)->found = filter;
+					}
+				}, &d);
+				if (d.found) {
+					obs_source_filter_remove(src, d.found);
+				}
+			}
+			OBSBasicPreview *preview = OBSBasicPreview::Get();
+			if (preview) {
+				preview->update();
+				preview->UpdateFocusPill();
+			}
+		};
+
+		OBSBasic *main = OBSBasic::Get();
+		main->undo_s.add_action(
+			QTStr("Undo.Delete").arg(filter_name),
+			std::bind(undo_action, std::placeholders::_1, std::string(filter_name), settings_json),
+			std::bind(redo_action, std::placeholders::_1),
+			source_uuid, source_uuid);
+
 		obs_source_filter_remove(source, data.found);
 	}
 

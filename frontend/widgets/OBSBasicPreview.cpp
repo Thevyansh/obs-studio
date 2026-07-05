@@ -678,6 +678,9 @@ void OBSBasicPreview::mousePressEvent(QMouseEvent *event)
 	startPos.y = std::round(startPos.y);
 
 	mouseOverItems = SelectedAtPos(startPos);
+	if (mouseOverItems && !stretchItem) {
+		stretchItem = main->GetCurrentSceneItem();
+	}
 	vec2_zero(&lastMoveOffset);
 
 	mousePos = startPos;
