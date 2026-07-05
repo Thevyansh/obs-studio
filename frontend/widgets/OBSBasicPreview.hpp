@@ -121,6 +121,7 @@ private:
 	vec3 CalculateStretchPos(const vec3 &tl, const vec3 &br);
 	void CropItem(const vec2 &pos);
 	void ResizeCorners(const vec2 &pos);
+	void SlipCropItem(const vec2 &pos);
 	void StretchItem(const vec2 &pos);
 	void RotateItem(const vec2 &pos);
 
@@ -214,6 +215,8 @@ public:
 
 	void UpdateFocusPill();
 	obs_source_t *GetCropFilter(obs_source_t *source);
+	obs_data_t *initialCropSettings = nullptr;
+	obs_data_t *initialCornersSettings = nullptr;
 
 signals:
 	void scalingChanged(float scalingAmount);

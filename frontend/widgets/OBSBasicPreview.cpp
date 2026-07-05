@@ -682,6 +682,29 @@ void OBSBasicPreview::mousePressEvent(QMouseEvent *event)
 
 	mousePos = startPos;
 	wrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);
+
+	if (initialCropSettings) {
+		obs_data_release(initialCropSettings);
+		initialCropSettings = nullptr;
+	}
+	if (initialCornersSettings) {
+		obs_data_release(initialCornersSettings);
+		initialCornersSettings = nullptr;
+	}
+	if (stretchItem) {
+		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+		if (source) {
+			obs_source_t *cropFilter = GetCropFilter(source);
+			if (cropFilter) {
+				initialCropSettings = obs_source_get_settings(cropFilter);
+			}
+			obs_source_t *cornersFilter = GetCornersFilter(source);
+			if (cornersFilter) {
+				initialCornersSettings = obs_source_get_settings(cornersFilter);
+			}
+		}
+	}
+
 	changed = false;
 	UpdateFocusPill();
 }
@@ -883,6 +906,21 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		obs_scene_load_transform_states(data.c_str());
 	};
 
+	auto filter_undo_redo = [](const std::string &data) {
+		OBSDataAutoRelease dat = obs_data_create_from_json(data.c_str());
+		const char *filter_uuid = obs_data_get_string(dat, "uuid");
+		OBSSourceAutoRelease filter = obs_get_source_by_uuid(filter_uuid);
+		if (filter) {
+			OBSDataAutoRelease new_settings = obs_data_create_from_json(obs_data_get_string(dat, "settings"));
+			obs_source_update(filter, new_settings);
+		}
+		OBSBasicPreview *preview = OBSBasicPreview::Get();
+		if (preview) {
+			preview->update();
+			preview->UpdateFocusPill();
+		}
+	};
+
 	if (wrapper && rwrapper) {
 		std::string undo_data(obs_data_get_json(wrapper));
 		std::string redo_data(obs_data_get_json(rwrapper));
@@ -891,6 +929,73 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 				QTStr("Undo.Transform").arg(obs_source_get_name(main->GetCurrentSceneSource())),
 				undo_redo, undo_redo, undo_data, redo_data);
 		}
+	}
+
+	if (initialCropSettings && stretchItem) {
+		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+		if (source) {
+			obs_source_t *cropFilter = GetCropFilter(source);
+			if (cropFilter) {
+				obs_data_t *currentSettings = obs_source_get_settings(cropFilter);
+				std::string old_json(obs_data_get_json(initialCropSettings));
+				std::string new_json(obs_data_get_json(currentSettings));
+				if (old_json != new_json) {
+					const char *filter_uuid = obs_source_get_uuid(cropFilter);
+					OBSDataAutoRelease undo_wrapper = obs_data_create();
+					obs_data_set_string(undo_wrapper, "uuid", filter_uuid);
+					obs_data_set_string(undo_wrapper, "settings", old_json.c_str());
+
+					OBSDataAutoRelease redo_wrapper = obs_data_create();
+					obs_data_set_string(redo_wrapper, "uuid", filter_uuid);
+					obs_data_set_string(redo_wrapper, "settings", new_json.c_str());
+
+					main->undo_s.add_action(
+						QTStr("Undo.Filters").arg(obs_source_get_name(source)),
+						filter_undo_redo, filter_undo_redo,
+						obs_data_get_json(undo_wrapper),
+						obs_data_get_json(redo_wrapper));
+				}
+				obs_data_release(currentSettings);
+			}
+		}
+	}
+
+	if (initialCornersSettings && stretchItem) {
+		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+		if (source) {
+			obs_source_t *cornersFilter = GetCornersFilter(source);
+			if (cornersFilter) {
+				obs_data_t *currentSettings = obs_source_get_settings(cornersFilter);
+				std::string old_json(obs_data_get_json(initialCornersSettings));
+				std::string new_json(obs_data_get_json(currentSettings));
+				if (old_json != new_json) {
+					const char *filter_uuid = obs_source_get_uuid(cornersFilter);
+					OBSDataAutoRelease undo_wrapper = obs_data_create();
+					obs_data_set_string(undo_wrapper, "uuid", filter_uuid);
+					obs_data_set_string(undo_wrapper, "settings", old_json.c_str());
+
+					OBSDataAutoRelease redo_wrapper = obs_data_create();
+					obs_data_set_string(redo_wrapper, "uuid", filter_uuid);
+					obs_data_set_string(redo_wrapper, "settings", new_json.c_str());
+
+					main->undo_s.add_action(
+						QTStr("Undo.Filters").arg(obs_source_get_name(source)),
+						filter_undo_redo, filter_undo_redo,
+						obs_data_get_json(undo_wrapper),
+						obs_data_get_json(redo_wrapper));
+				}
+				obs_data_release(currentSettings);
+			}
+		}
+	}
+
+	if (initialCropSettings) {
+		obs_data_release(initialCropSettings);
+		initialCropSettings = nullptr;
+	}
+	if (initialCornersSettings) {
+		obs_data_release(initialCornersSettings);
+		initialCornersSettings = nullptr;
 	}
 
 	wrapper = nullptr;
@@ -1755,7 +1860,11 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 				setCursor(Qt::SizeAllCursor);
 			}
 			selectionBox = false;
-			MoveItems(pos);
+			if (persistentCropMode) {
+				SlipCropItem(pos);
+			} else {
+				MoveItems(pos);
+			}
 			UpdateFocusPill();
 		} else {
 			selectionBox = true;
@@ -2992,6 +3101,121 @@ void OBSBasicPreview::ResizeCorners(const vec2 &pos)
 	obs_data_set_int(settings, "radius", (int)r);
 	obs_source_update(filter, settings);
 	obs_data_release(settings);
+}
+
+void OBSBasicPreview::SlipCropItem(const vec2 &pos)
+{
+	if (!stretchItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+	if (!source) return;
+
+	obs_source_t *filter = GetCropFilter(source);
+	if (!filter) return;
+
+	// Retrieve current crop values
+	int current_left = 0, current_right = 0, current_top = 0, current_bottom = 0;
+	obs_data_t *settings = obs_source_get_settings(filter);
+	current_left = (int)obs_data_get_int(settings, "left");
+	current_right = (int)obs_data_get_int(settings, "right");
+	current_top = (int)obs_data_get_int(settings, "top");
+	current_bottom = (int)obs_data_get_int(settings, "bottom");
+	obs_data_release(settings);
+
+	// Get base uncropped dimensions
+	int base_width = obs_source_get_base_width(source);
+	int base_height = obs_source_get_base_height(source);
+	if (base_width <= 0 || base_height <= 0) return;
+
+	// Map mouse drag delta to item local space
+	vec3 localStart, localEnd;
+	vec3_set(&localStart, mousePos.x, mousePos.y, 0.0f);
+	vec3_set(&localEnd, pos.x, pos.y, 0.0f);
+	vec3_transform(&localStart, &localStart, &screenToItem);
+	vec3_transform(&localEnd, &localEnd, &screenToItem);
+
+	vec3 localDelta;
+	vec3_sub(&localDelta, &localEnd, &localStart);
+
+	int dx = (int)std::round(localDelta.x);
+	int dy = (int)std::round(localDelta.y);
+
+	// Slip Crop Math:
+	// Dragging right (dx > 0) moves the texture right inside the crop frame.
+	// This decreases the left crop and increases the right crop.
+	int new_left = current_left - dx;
+	int new_right = current_right + dx;
+	int new_top = current_top - dy;
+	int new_bottom = current_bottom + dy;
+
+	// Enforce texture boundary clamps
+	int actual_dx = 0;
+	if (new_left < 0) {
+		new_left = 0;
+		actual_dx = current_left - new_left; // actual shift right
+		new_right = current_right + actual_dx;
+	} else if (new_right < 0) {
+		new_right = 0;
+		actual_dx = -(current_right - new_right); // actual shift left
+		new_left = current_left - actual_dx;
+	} else {
+		actual_dx = dx;
+	}
+
+	int actual_dy = 0;
+	if (new_top < 0) {
+		new_top = 0;
+		actual_dy = current_top - new_top;
+		new_bottom = current_bottom + actual_dy;
+	} else if (new_bottom < 0) {
+		new_bottom = 0;
+		actual_dy = -(current_bottom - new_bottom);
+		new_top = current_top - actual_dy;
+	} else {
+		actual_dy = dy;
+	}
+
+	// Double check that we don't exceed the base dimensions (prevent overlap)
+	if (new_left + new_right >= base_width) {
+		new_left = current_left;
+		new_right = current_right;
+		actual_dx = 0;
+	}
+	if (new_top + new_bottom >= base_height) {
+		new_top = current_top;
+		new_bottom = current_bottom;
+		actual_dy = 0;
+	}
+
+	// Update crop filter settings
+	obs_data_t *newSettings = obs_data_create();
+	obs_data_set_int(newSettings, "left", new_left);
+	obs_data_set_int(newSettings, "top", new_top);
+	obs_data_set_int(newSettings, "right", new_right);
+	obs_data_set_int(newSettings, "bottom", new_bottom);
+	obs_data_set_bool(newSettings, "relative", true);
+	obs_source_update(filter, newSettings);
+	obs_data_release(newSettings);
+
+	// To keep the crop box stationary in screen-space, we shift the scene item position.
+	// We map the local shift (-actual_dx, -actual_dy) to screen space.
+	vec3 p0, p1;
+	vec3_zero(&p0);
+	vec3_set(&p1, (float)-actual_dx, (float)-actual_dy, 0.0f);
+	vec3_transform(&p0, &p0, &itemToScreen);
+	vec3_transform(&p1, &p1, &itemToScreen);
+
+	vec3 screenShift;
+	vec3_sub(&screenShift, &p1, &p0);
+
+	vec3 currentPos;
+	vec3_zero(&currentPos);
+	obs_sceneitem_get_pos(stretchItem, (vec2*)&currentPos);
+
+	vec3 newPos;
+	vec3_add(&newPos, &currentPos, &screenShift);
+
+	obs_sceneitem_set_pos(stretchItem, (vec2*)&newPos);
 }
 
 void OBSBasicPreview::UpdateFocusPill()
