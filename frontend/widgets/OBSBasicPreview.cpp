@@ -412,8 +412,11 @@ static bool FindHandleAtPos(obs_scene_t * /* scene */, obs_sceneitem_t *item, vo
 
 		vec2 size = GetItemSize(item);
 		if (size.x > 0.0f && size.y > 0.0f) {
-			float nx = radius / size.x;
-			float ny = radius / size.y;
+			float minOffset = std::min(20.0f, std::min(size.x, size.y) / 4.0f);
+			float visualRadius = std::max(radius, minOffset);
+
+			float nx = visualRadius / size.x;
+			float ny = visualRadius / size.y;
 
 			TestHandle(nx, ny, ItemHandle::CornerRadiusTopLeft);
 			TestHandle(1.0f - nx, ny, ItemHandle::CornerRadiusTopRight);
@@ -2247,8 +2250,11 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 
 			vec2 size = GetItemSize(item);
 			if (size.x > 0.0f && size.y > 0.0f) {
-				float nx = radius / size.x;
-				float ny = radius / size.y;
+				float minOffset = std::min(20.0f, std::min(size.x, size.y) / 4.0f);
+				float visualRadius = std::max(radius, minOffset);
+
+				float nx = visualRadius / size.x;
+				float ny = visualRadius / size.y;
 
 				const struct vec4 cyan = {0.0f, 0.7f, 1.0f, 1.0f};
 				gs_effect_set_vec4(colParam, &cyan);
