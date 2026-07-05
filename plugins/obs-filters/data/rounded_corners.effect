@@ -62,6 +62,9 @@ float4 PSRoundedCorners(VertData v_in) : TARGET
 		rgba.a *= alpha;
 	}
 	
+	// Pre-multiply RGB by alpha for OBS blending pipeline
+	rgba.rgb *= rgba.a;
+	
 	return rgba;
 }
 
