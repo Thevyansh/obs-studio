@@ -90,10 +90,11 @@ static void rounded_corners_render(void *data, gs_effect_t *effect)
 			filter->texwidth = (float)obs_source_get_width(obs_filter_get_target(filter->context));
 			filter->texheight = (float)obs_source_get_height(obs_filter_get_target(filter->context));
 
-			float size[2] = {filter->texwidth, filter->texheight};
+			struct vec2 size_vec;
+			vec2_set(&size_vec, filter->texwidth, filter->texheight);
 
 			gs_effect_set_float(filter->radius_param, (float)filter->radius);
-			gs_effect_set_val(filter->size_param, size, sizeof(size));
+			gs_effect_set_vec2(filter->size_param, &size_vec);
 
 			gs_blend_state_push();
 			gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);

@@ -1,3 +1,5 @@
+#include "color.effect"
+
 uniform float4x4 ViewProj;
 uniform texture2d image;
 uniform float2 size;
@@ -65,9 +67,9 @@ float4 PSRoundedCorners(VertData v_in) : TARGET
 
 technique Draw
 {
-	pass P0
+	pass
 	{
-		VertexShader = VSDefault;
-		PixelShader  = PSRoundedCorners;
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSRoundedCorners(v_in);
 	}
 }
