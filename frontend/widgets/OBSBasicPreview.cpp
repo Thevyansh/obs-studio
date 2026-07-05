@@ -903,8 +903,26 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 						obs_source_update(cropFilter, newSettings);
 						obs_data_release(newSettings);
 
+						// Shift position to compensate for initial filter crop
+						vec3 p0, p1;
+						vec3_zero(&p0);
+						vec3_set(&p1, (float)f_left, (float)f_top, 0.0f);
+						vec3_transform(&p0, &p0, &itemToScreen);
+						vec3_transform(&p1, &p1, &itemToScreen);
+
+						vec3 f_shift_screen;
+						vec3_sub(&f_shift_screen, &p1, &p0);
+
+						vec3 current_pos;
+						vec3_zero(&current_pos);
+						obs_sceneitem_get_pos(stretchItem, (vec2*)&current_pos);
+
+						vec3 final_pos;
+						vec3_add(&final_pos, &current_pos, &f_shift_screen);
+
 						obs_sceneitem_crop zero_crop = {0, 0, 0, 0};
 						obs_sceneitem_set_crop(stretchItem, &zero_crop);
+						obs_sceneitem_set_pos(stretchItem, (vec2*)&final_pos);
 					}
 				}
 			}
@@ -1671,6 +1689,7 @@ void OBSBasicPreview::CropItem(const vec2 &pos)
 		crop.bottom += int(std::round((stretchItemSize.y - br.y) / scale.y));
 	}
 
+	vec3_set(&newPos, (float)(crop.left - startCrop.left), (float)(crop.top - startCrop.top), 0.0f);
 	vec3_transform(&newPos, &newPos, &itemToScreen);
 	newPos.x = std::round(newPos.x);
 	newPos.y = std::round(newPos.y);
