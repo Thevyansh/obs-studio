@@ -1,6 +1,9 @@
 #include "OBSBasicPreview.hpp"
 #include "SourceFocusPill.hpp"
 
+#include <algorithm>
+
+static vec2 GetItemSize(obs_sceneitem_t *item);
 #include <utility/display-helpers.hpp>
 #include <widgets/OBSBasic.hpp>
 
@@ -396,6 +399,25 @@ static bool FindHandleAtPos(obs_scene_t * /* scene */, obs_sceneitem_t *item, vo
 	TestHandle(0.5f, 1.0f, ItemHandle::BottomCenter);
 	TestHandle(1.0f, 1.0f, ItemHandle::BottomRight);
 
+	obs_source_t *source = obs_sceneitem_get_source(item);
+	obs_source_t *cornersFilter = OBSBasicPreview::GetCornersFilter(source);
+	if (cornersFilter && obs_source_enabled(cornersFilter)) {
+		obs_data_t *settings = obs_source_get_settings(cornersFilter);
+		float radius = (float)obs_data_get_int(settings, "radius");
+		obs_data_release(settings);
+
+		vec2 size = GetItemSize(item);
+		if (size.x > 0.0f && size.y > 0.0f) {
+			float nx = radius / size.x;
+			float ny = radius / size.y;
+
+			TestHandle(nx, ny, ItemHandle::CornerRadiusTopLeft);
+			TestHandle(1.0f - nx, ny, ItemHandle::CornerRadiusTopRight);
+			TestHandle(nx, 1.0f - ny, ItemHandle::CornerRadiusBottomLeft);
+			TestHandle(1.0f - nx, 1.0f - ny, ItemHandle::CornerRadiusBottomRight);
+		}
+	}
+
 	vec2 scale;
 	obs_sceneitem_get_scale(item, &scale);
 	obs_bounds_type boundsType = obs_sceneitem_get_bounds_type(item);
@@ -661,6 +683,17 @@ void OBSBasicPreview::UpdateCursor(uint32_t &flags)
 {
 	if (!stretchItem || obs_sceneitem_locked(stretchItem)) {
 		unsetCursor();
+		return;
+	}
+
+	if (stretchHandle == ItemHandle::CornerRadiusTopLeft ||
+	    stretchHandle == ItemHandle::CornerRadiusBottomRight) {
+		setCursor(Qt::SizeFDiagCursor);
+		return;
+	}
+	if (stretchHandle == ItemHandle::CornerRadiusTopRight ||
+	    stretchHandle == ItemHandle::CornerRadiusBottomLeft) {
+		setCursor(Qt::SizeBDiagCursor);
 		return;
 	}
 
@@ -1698,6 +1731,11 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			if (stretchHandle == ItemHandle::Rot) {
 				RotateItem(pos);
 				setCursor(Qt::ClosedHandCursor);
+			} else if (stretchHandle == ItemHandle::CornerRadiusTopLeft ||
+				   stretchHandle == ItemHandle::CornerRadiusTopRight ||
+				   stretchHandle == ItemHandle::CornerRadiusBottomLeft ||
+				   stretchHandle == ItemHandle::CornerRadiusBottomRight) {
+				ResizeCorners(pos);
 			} else if (cropping || persistentCropMode) {
 				CropItem(pos);
 			} else {
@@ -1800,6 +1838,28 @@ static void DrawSquareAtPos(float x, float y, float pixelRatio)
 
 	gs_matrix_translate3f(-HANDLE_RADIUS * pixelRatio, -HANDLE_RADIUS * pixelRatio, 0.0f);
 	gs_matrix_scale3f(HANDLE_RADIUS * pixelRatio * 2, HANDLE_RADIUS * pixelRatio * 2, 1.0f);
+	gs_draw(GS_TRISTRIP, 0, 0);
+
+	gs_matrix_pop();
+}
+
+static void DrawCircleAtPos(gs_vertbuffer_t *circle, float x, float y, float pixelRatio)
+{
+	struct vec3 pos;
+	vec3_set(&pos, x, y, 0.0f);
+
+	struct matrix4 matrix;
+	gs_matrix_get(&matrix);
+	vec3_transform(&pos, &pos, &matrix);
+
+	gs_matrix_push();
+	gs_matrix_identity();
+	gs_matrix_translate(&pos);
+
+	gs_matrix_translate3f(-HANDLE_RADIUS * 1.25f * pixelRatio, -HANDLE_RADIUS * 1.25f * pixelRatio, 0.0f);
+	gs_matrix_scale3f(HANDLE_RADIUS * 2.50f * pixelRatio, HANDLE_RADIUS * 2.50f * pixelRatio, 1.0f);
+
+	gs_load_vertexbuffer(circle);
 	gs_draw(GS_TRISTRIP, 0, 0);
 
 	gs_matrix_pop();
@@ -2171,6 +2231,32 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 			}
 
 			prev->circleFill = gs_render_save();
+		}
+
+		// Draw corner radius handles if rounded corners filter is active
+		obs_source_t *source = obs_sceneitem_get_source(item);
+		obs_source_t *cornersFilter = OBSBasicPreview::GetCornersFilter(source);
+		if (cornersFilter && obs_source_enabled(cornersFilter)) {
+			obs_data_t *settings = obs_source_get_settings(cornersFilter);
+			float radius = (float)obs_data_get_int(settings, "radius");
+			obs_data_release(settings);
+
+			vec2 size = GetItemSize(item);
+			if (size.x > 0.0f && size.y > 0.0f) {
+				float nx = radius / size.x;
+				float ny = radius / size.y;
+
+				const struct vec4 cyan = {0.0f, 0.7f, 1.0f, 1.0f};
+				gs_effect_set_vec4(colParam, &cyan);
+
+				DrawCircleAtPos(prev->circleFill, nx, ny, pixelRatio);
+				DrawCircleAtPos(prev->circleFill, 1.0f - nx, ny, pixelRatio);
+				DrawCircleAtPos(prev->circleFill, nx, 1.0f - ny, pixelRatio);
+				DrawCircleAtPos(prev->circleFill, 1.0f - nx, 1.0f - ny, pixelRatio);
+
+				// Reset to red color for other operations
+				gs_effect_set_vec4(colParam, &red);
+			}
 		}
 
 		bool invert = info.scale.y < 0.0f && info.bounds_type == OBS_BOUNDS_NONE;
@@ -2822,6 +2908,67 @@ obs_source_t *OBSBasicPreview::GetCropFilter(obs_source_t *source)
 	}
 
 	return nullptr;
+}
+
+obs_source_t *OBSBasicPreview::GetCornersFilter(obs_source_t *source)
+{
+	if (!source) return nullptr;
+
+	struct FindData {
+		obs_source_t *found;
+	} data = {nullptr};
+
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *p) {
+			FindData *d = (FindData *)p;
+			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+				d->found = filter;
+			}
+		},
+		&data);
+
+	return data.found;
+}
+
+void OBSBasicPreview::ResizeCorners(const vec2 &pos)
+{
+	if (!stretchItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+	if (!source) return;
+
+	obs_source_t *filter = GetCornersFilter(source);
+	if (!filter) return;
+
+	// Transform screen pos to local item space
+	vec3 itemPos;
+	vec3_set(&itemPos, pos.x, pos.y, 0.0f);
+	vec3_transform(&itemPos, &itemPos, &screenToItem);
+
+	float w = stretchItemSize.x;
+	float h = stretchItemSize.y;
+	if (w <= 0.0f || h <= 0.0f) return;
+
+	float r = 0.0f;
+	if (stretchHandle == ItemHandle::CornerRadiusTopLeft) {
+		r = (itemPos.x + itemPos.y) / 2.0f;
+	} else if (stretchHandle == ItemHandle::CornerRadiusTopRight) {
+		r = ((w - itemPos.x) + itemPos.y) / 2.0f;
+	} else if (stretchHandle == ItemHandle::CornerRadiusBottomLeft) {
+		r = (itemPos.x + (h - itemPos.y)) / 2.0f;
+	} else if (stretchHandle == ItemHandle::CornerRadiusBottomRight) {
+		r = ((w - itemPos.x) + (h - itemPos.y)) / 2.0f;
+	}
+
+	// Clamp radius mathematically (max is half of the smaller dimension)
+	float maxRadius = std::min(w, h) / 2.0f;
+	r = std::clamp(r, 0.0f, maxRadius);
+
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_int(settings, "radius", (int)r);
+	obs_source_update(filter, settings);
+	obs_data_release(settings);
 }
 
 void OBSBasicPreview::UpdateFocusPill()

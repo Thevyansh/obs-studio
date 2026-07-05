@@ -30,7 +30,11 @@ enum class ItemHandle : uint32_t {
 	BottomLeft = ITEM_BOTTOM | ITEM_LEFT,
 	BottomCenter = ITEM_BOTTOM,
 	BottomRight = ITEM_BOTTOM | ITEM_RIGHT,
-	Rot = ITEM_ROT
+	Rot = ITEM_ROT,
+	CornerRadiusTopLeft = 100,
+	CornerRadiusTopRight = 101,
+	CornerRadiusBottomLeft = 102,
+	CornerRadiusBottomRight = 103
 };
 
 class OBSBasicPreview : public OBSQTDisplay {
@@ -115,6 +119,7 @@ private:
 	void ClampAspect(vec3 &tl, vec3 &br, vec2 &size, const vec2 &baseSize);
 	vec3 CalculateStretchPos(const vec3 &tl, const vec3 &br);
 	void CropItem(const vec2 &pos);
+	void ResizeCorners(const vec2 &pos);
 	void StretchItem(const vec2 &pos);
 	void RotateItem(const vec2 &pos);
 
@@ -146,6 +151,7 @@ public:
 	virtual void mousePressEvent(QMouseEvent *event) override;
 	virtual void mouseReleaseEvent(QMouseEvent *event) override;
 	virtual void mouseMoveEvent(QMouseEvent *event) override;
+	static obs_source_t *GetCornersFilter(obs_source_t *source);
 	virtual void leaveEvent(QEvent *event) override;
 
 	void DrawOverflow();
