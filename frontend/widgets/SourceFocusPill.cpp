@@ -17,6 +17,7 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	: QWidget(parent, Qt::Tool | Qt::FramelessWindowHint), preview(parent)
 {
 	setObjectName("SourceFocusPill");
+	subPanel = new CornersSubPanel(this, parent);
 	setAttribute(Qt::WA_TranslucentBackground);
 	setAttribute(Qt::WA_ShowWithoutActivating);
 	setFocusPolicy(Qt::NoFocus);
@@ -157,6 +158,16 @@ void SourceFocusPill::UpdateState(obs_sceneitem_t *item)
 	// Synchronize corners button state with persistentCornersMode
 	cornersButton->setChecked(preview->persistentCornersMode);
 
+	if (subPanel) {
+		subPanel->UpdateState(item);
+		if (preview->persistentCornersMode && isVisible && !isLocked) {
+			subPanel->UpdatePosition();
+			subPanel->show();
+		} else {
+			subPanel->hide();
+		}
+	}
+
 	show();
 }
 
@@ -268,10 +279,130 @@ void SourceFocusPill::OnCornersToggled()
 		}
 	}
 
+	if (subPanel) {
+		subPanel->UpdateState(currentItem);
+		if (preview->persistentCornersMode) {
+			subPanel->UpdatePosition();
+			subPanel->show();
+		} else {
+			subPanel->hide();
+		}
+	}
+
 	preview->update();
 }
 
 void SourceFocusPill::OnCornersContextMenu(const QPoint &pos)
+{
+	// Context menu is replaced by CornersSubPanel, but we keep the empty signature
+	// to avoid modifying other calls if any.
+	UNUSED_PARAMETER(pos);
+}
+
+CornersSubPanel::CornersSubPanel(SourceFocusPill *parent, OBSBasicPreview *preview_)
+	: QWidget(parent, Qt::Tool | Qt::FramelessWindowHint), pill(parent), preview(preview_)
+{
+	setObjectName("CornersSubPanel");
+	setAttribute(Qt::WA_TranslucentBackground);
+	setAttribute(Qt::WA_ShowWithoutActivating);
+	setFocusPolicy(Qt::NoFocus);
+
+	QHBoxLayout *layout = new QHBoxLayout(this);
+	layout->setContentsMargins(4, 3, 4, 3);
+	layout->setSpacing(4);
+
+	setStyleSheet(
+		"QWidget#CornersSubPanel {"
+		"  background-color: rgba(20, 20, 20, 230);"
+		"  border: 1px solid rgba(255, 255, 255, 30);"
+		"  border-radius: 6px;"
+		"}"
+		"QPushButton {"
+		"  background-color: transparent;"
+		"  border: none;"
+		"  border-radius: 4px;"
+		"  padding: 4px;"
+		"  min-width: 20px;"
+		"  min-height: 20px;"
+		"}"
+		"QPushButton:hover {"
+		"  background-color: rgba(255, 255, 255, 25);"
+		"}"
+		"QPushButton:checked {"
+		"  background-color: rgba(255, 255, 255, 40);"
+		"}"
+	);
+
+	toggleButton = new QPushButton(this);
+	toggleButton->setCheckable(true);
+	toggleButton->setToolTip(QTStr("Toggle Rounded Corners"));
+	toggleButton->setIcon(QIcon(":/res/images/visible_white.svg"));
+	layout->addWidget(toggleButton);
+
+	removeButton = new QPushButton(this);
+	removeButton->setToolTip(QTStr("Remove Rounded Corners"));
+	removeButton->setIcon(QIcon(":/res/images/trash_white.svg"));
+	layout->addWidget(removeButton);
+
+	setLayout(layout);
+	adjustSize();
+
+	connect(toggleButton, &QPushButton::clicked, this, &CornersSubPanel::OnToggleToggled);
+	connect(removeButton, &QPushButton::clicked, this, &CornersSubPanel::OnRemoveClicked);
+}
+
+CornersSubPanel::~CornersSubPanel() {}
+
+void CornersSubPanel::paintEvent(QPaintEvent *)
+{
+	QStyleOption opt;
+	opt.initFrom(this);
+	QPainter p(this);
+	style()->drawPrimitive(QStyle::PE_Widget, &opt, &p, this);
+}
+
+void CornersSubPanel::UpdateState(obs_sceneitem_t *item)
+{
+	currentItem = item;
+	if (!item) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(item);
+	if (!source) return;
+
+	struct FindData {
+		obs_source_t *found;
+	} data = {nullptr};
+
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *p) {
+			FindData *d = (FindData *)p;
+			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+				d->found = filter;
+			}
+		},
+		&data);
+
+	if (data.found) {
+		bool enabled = obs_source_enabled(data.found);
+		toggleButton->setChecked(enabled);
+		toggleButton->setIcon(QIcon(enabled ? ":/res/images/visible_white.svg" : ":/res/images/invisible_white.svg"));
+		toggleButton->setToolTip(enabled ? QTStr("Turn Off Rounded Corners") : QTStr("Turn On Rounded Corners"));
+	}
+}
+
+void CornersSubPanel::UpdatePosition()
+{
+	if (!pill || !pill->isVisible()) return;
+
+	QPoint btnPos = pill->cornersButton->mapToGlobal(QPoint(0, pill->cornersButton->height()));
+	int x = btnPos.x() + (pill->cornersButton->width() - width()) / 2;
+	int y = btnPos.y() + 4;
+
+	move(x, y);
+}
+
+void CornersSubPanel::OnToggleToggled()
 {
 	if (!currentItem) return;
 
@@ -292,18 +423,48 @@ void SourceFocusPill::OnCornersContextMenu(const QPoint &pos)
 		},
 		&data);
 
-	if (!data.found) return;
-
-	QMenu menu(this);
-	QAction *removeAction = menu.addAction(QTStr("Remove Rounded Corners"));
-	
-	QAction *selected = menu.exec(cornersButton->mapToGlobal(pos));
-	if (selected == removeAction) {
-		obs_source_filter_remove(source, data.found);
-		preview->persistentCornersMode = false;
-		cornersButton->setChecked(false);
-		preview->update();
+	if (data.found) {
+		bool enabled = obs_source_enabled(data.found);
+		obs_source_set_enabled(data.found, !enabled);
+		
+		toggleButton->setChecked(!enabled);
+		toggleButton->setIcon(QIcon(!enabled ? ":/res/images/visible_white.svg" : ":/res/images/invisible_white.svg"));
+		toggleButton->setToolTip(!enabled ? QTStr("Turn Off Rounded Corners") : QTStr("Turn On Rounded Corners"));
 	}
+
+	preview->update();
+}
+
+void CornersSubPanel::OnRemoveClicked()
+{
+	if (!currentItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(currentItem);
+	if (!source) return;
+
+	struct FindData {
+		obs_source_t *found;
+	} data = {nullptr};
+
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *p) {
+			FindData *d = (FindData *)p;
+			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+				d->found = filter;
+			}
+		},
+		&data);
+
+	if (data.found) {
+		obs_source_filter_remove(source, data.found);
+	}
+
+	preview->persistentCornersMode = false;
+	pill->cornersButton->setChecked(false);
+	hide();
+
+	preview->update();
 }
 
 void SourceFocusPill::OnFiltersClicked()
