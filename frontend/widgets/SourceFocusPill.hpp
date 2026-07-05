@@ -25,6 +25,7 @@ private slots:
 	void OnCropToggled();
 	void OnRotateClicked();
 	void OnCornersToggled();
+	void OnCornersContextMenu(const QPoint &pos);
 	void OnFiltersClicked();
 	void OnPropertiesClicked();
 

@@ -90,6 +90,7 @@ private:
 
 public:
 	bool persistentCropMode = false;
+	bool persistentCornersMode = false;
 
 private:
 

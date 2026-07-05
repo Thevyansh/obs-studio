@@ -20,6 +20,7 @@ OBSBasicPreview::OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags) : OBSQT
 	ResetScrollingOffset();
 	setMouseTracking(true);
 	focusPill = new SourceFocusPill(this);
+	persistentCornersMode = false;
 }
 
 OBSBasicPreview::~OBSBasicPreview()
@@ -312,6 +313,7 @@ bool OBSBasicPreview::SelectedAtPos(const vec2 &pos)
 }
 
 struct HandleFindData {
+	OBSBasicPreview *preview;
 	const vec2 &pos;
 	const float radius;
 	matrix4 parent_xform;
@@ -329,13 +331,15 @@ struct HandleFindData {
 	HandleFindData &operator=(const HandleFindData &) = delete;
 	HandleFindData &operator=(HandleFindData &&) = delete;
 
-	inline HandleFindData(const vec2 &pos_, float scale) : pos(pos_), radius(HANDLE_SEL_RADIUS / scale)
+	inline HandleFindData(OBSBasicPreview *preview_, const vec2 &pos_, float scale)
+		: preview(preview_), pos(pos_), radius(HANDLE_SEL_RADIUS / scale)
 	{
 		matrix4_identity(&parent_xform);
 	}
 
 	inline HandleFindData(const HandleFindData &hfd, obs_sceneitem_t *parent)
-		: pos(hfd.pos),
+		: preview(hfd.preview),
+		  pos(hfd.pos),
 		  radius(hfd.radius),
 		  item(hfd.item),
 		  handle(hfd.handle),
@@ -401,7 +405,7 @@ static bool FindHandleAtPos(obs_scene_t * /* scene */, obs_sceneitem_t *item, vo
 
 	obs_source_t *source = obs_sceneitem_get_source(item);
 	obs_source_t *cornersFilter = OBSBasicPreview::GetCornersFilter(source);
-	if (cornersFilter && obs_source_enabled(cornersFilter)) {
+	if (data.preview->persistentCornersMode && cornersFilter && obs_source_enabled(cornersFilter)) {
 		obs_data_t *settings = obs_source_get_settings(cornersFilter);
 		float radius = (float)obs_data_get_int(settings, "radius");
 		obs_data_release(settings);
@@ -491,7 +495,7 @@ void OBSBasicPreview::GetStretchHandleData(const vec2 &pos, bool ignoreGroup)
 	float scale = main->previewScale / main->GetDevicePixelRatio();
 	vec2 scaled_pos = pos;
 	vec2_divf(&scaled_pos, &scaled_pos, scale);
-	HandleFindData data(scaled_pos, scale);
+	HandleFindData data(this, scaled_pos, scale);
 	obs_scene_enum_items(scene, FindHandleAtPos, &data);
 
 	stretchItem = std::move(data.item);
@@ -2236,7 +2240,7 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 		// Draw corner radius handles if rounded corners filter is active
 		obs_source_t *source = obs_sceneitem_get_source(item);
 		obs_source_t *cornersFilter = OBSBasicPreview::GetCornersFilter(source);
-		if (cornersFilter && obs_source_enabled(cornersFilter)) {
+		if (prev->persistentCornersMode && cornersFilter && obs_source_enabled(cornersFilter)) {
 			obs_data_t *settings = obs_source_get_settings(cornersFilter);
 			float radius = (float)obs_data_get_int(settings, "radius");
 			obs_data_release(settings);

@@ -4,6 +4,8 @@
 
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QMenu>
+#include <QAction>
 #include <QIcon>
 #include <QVariant>
 #include <QStyle>
@@ -84,6 +86,7 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	cornersButton->setCheckable(true);
 	cornersButton->setToolTip(QTStr("Rounded Corners"));
 	cornersButton->setIcon(QIcon(":/res/images/rounded_corners_white.svg"));
+	cornersButton->setContextMenuPolicy(Qt::CustomContextMenu);
 	layout->addWidget(cornersButton);
 
 	// Vertical separator line 2
@@ -111,6 +114,7 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	connect(cropButton, &QPushButton::clicked, this, &SourceFocusPill::OnCropToggled);
 	connect(rotateButton, &QPushButton::clicked, this, &SourceFocusPill::OnRotateClicked);
 	connect(cornersButton, &QPushButton::clicked, this, &SourceFocusPill::OnCornersToggled);
+	connect(cornersButton, &QPushButton::customContextMenuRequested, this, &SourceFocusPill::OnCornersContextMenu);
 	connect(filtersButton, &QPushButton::clicked, this, &SourceFocusPill::OnFiltersClicked);
 	connect(propertiesButton, &QPushButton::clicked, this, &SourceFocusPill::OnPropertiesClicked);
 }
@@ -150,21 +154,8 @@ void SourceFocusPill::UpdateState(obs_sceneitem_t *item)
 	// Synchronize crop button state with persistentCropMode
 	cropButton->setChecked(preview->persistentCropMode);
 
-	// Synchronize corners button state with rounded corners filter
-	obs_source_t *source = obs_sceneitem_get_source(item);
-	struct FindData {
-		obs_source_t *found;
-	} data = {nullptr};
-	obs_source_enum_filters(
-		source,
-		[](obs_source_t *, obs_source_t *filter, void *p) {
-			FindData *d = (FindData *)p;
-			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
-				d->found = filter;
-			}
-		},
-		&data);
-	cornersButton->setChecked(data.found && obs_source_enabled(data.found));
+	// Synchronize corners button state with persistentCornersMode
+	cornersButton->setChecked(preview->persistentCornersMode);
 
 	show();
 }
@@ -243,6 +234,50 @@ void SourceFocusPill::OnCornersToggled()
 	obs_source_t *source = obs_sceneitem_get_source(currentItem);
 	if (!source) return;
 
+	preview->persistentCornersMode = cornersButton->isChecked();
+
+	if (preview->persistentCornersMode) {
+		struct FindData {
+			obs_source_t *found;
+		} data = {nullptr};
+
+		obs_source_enum_filters(
+			source,
+			[](obs_source_t *, obs_source_t *filter, void *p) {
+				FindData *d = (FindData *)p;
+				if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+					d->found = filter;
+				}
+			},
+			&data);
+
+		if (data.found) {
+			if (!obs_source_enabled(data.found)) {
+				obs_source_set_enabled(data.found, true);
+			}
+		} else {
+			obs_data_t *settings = obs_data_create();
+			obs_data_set_int(settings, "radius", 40);
+
+			obs_source_t *filter = obs_source_create("rounded_corners_filter", "Rounded Corners", settings, nullptr);
+			if (filter) {
+				obs_source_filter_add(source, filter);
+				obs_source_release(filter);
+			}
+			obs_data_release(settings);
+		}
+	}
+
+	preview->update();
+}
+
+void SourceFocusPill::OnCornersContextMenu(const QPoint &pos)
+{
+	if (!currentItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(currentItem);
+	if (!source) return;
+
 	struct FindData {
 		obs_source_t *found;
 	} data = {nullptr};
@@ -257,25 +292,18 @@ void SourceFocusPill::OnCornersToggled()
 		},
 		&data);
 
-	if (data.found) {
-		// Toggle enabled state of existing filter
-		bool enabled = obs_source_enabled(data.found);
-		obs_source_set_enabled(data.found, !enabled);
-	} else {
-		// Create and add new rounded corners filter with default 40px radius
-		obs_data_t *settings = obs_data_create();
-		obs_data_set_int(settings, "radius", 40);
+	if (!data.found) return;
 
-		obs_source_t *filter = obs_source_create("rounded_corners_filter", "Rounded Corners", settings, nullptr);
-		if (filter) {
-			obs_source_filter_add(source, filter);
-			obs_source_release(filter);
-		}
-		obs_data_release(settings);
+	QMenu menu(this);
+	QAction *removeAction = menu.addAction(QTStr("Remove Rounded Corners"));
+	
+	QAction *selected = menu.exec(cornersButton->mapToGlobal(pos));
+	if (selected == removeAction) {
+		obs_source_filter_remove(source, data.found);
+		preview->persistentCornersMode = false;
+		cornersButton->setChecked(false);
+		preview->update();
 	}
-
-	// Redraw preview
-	preview->update();
 }
 
 void SourceFocusPill::OnFiltersClicked()
