@@ -32,6 +32,16 @@
     <file>images/locked.svg</file>
     <file>images/invisible.svg</file>
     <file>images/visible.svg</file>
+    <file>images/crop.svg</file>
+    <file>images/rotate.svg</file>
+    <file>images/crop_white.svg</file>
+    <file>images/rotate_white.svg</file>
+    <file>images/locked_white.svg</file>
+    <file>images/unlocked_white.svg</file>
+    <file>images/visible_white.svg</file>
+    <file>images/invisible_white.svg</file>
+    <file>images/filter_white.svg</file>
+    <file>images/cogs_white.svg</file>
     <file>images/help.svg</file>
     <file>images/help_light.svg</file>
     <file>images/hide.svg</file>

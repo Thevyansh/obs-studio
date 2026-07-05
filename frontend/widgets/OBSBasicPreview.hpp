@@ -6,6 +6,8 @@
 
 #include <mutex>
 
+class SourceFocusPill;
+
 #define ITEM_LEFT (1 << 0)
 #define ITEM_RIGHT (1 << 1)
 #define ITEM_TOP (1 << 2)
@@ -80,6 +82,13 @@ private:
 	bool updatingXScrollBar = false;
 	bool updatingYScrollBar = false;
 
+	SourceFocusPill *focusPill = nullptr;
+
+public:
+	bool persistentCropMode = false;
+
+private:
+
 	std::vector<obs_sceneitem_t *> hoveredPreviewItems;
 	std::vector<obs_sceneitem_t *> selectedItems;
 	std::mutex selectMutex;
@@ -130,6 +139,7 @@ public:
 
 	virtual void keyPressEvent(QKeyEvent *event) override;
 	virtual void keyReleaseEvent(QKeyEvent *event) override;
+	virtual bool eventFilter(QObject *obj, QEvent *event) override;
 
 	virtual void wheelEvent(QWheelEvent *event) override;
 
@@ -194,6 +204,9 @@ public:
 	void ClampScrollingOffsets();
 	void UpdateXScrollBar(float cx);
 	void UpdateYScrollBar(float cy);
+
+	void UpdateFocusPill();
+	obs_source_t *GetCropFilter(obs_source_t *source);
 
 signals:
 	void scalingChanged(float scalingAmount);

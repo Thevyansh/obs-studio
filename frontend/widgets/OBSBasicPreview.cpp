@@ -1,4 +1,5 @@
 #include "OBSBasicPreview.hpp"
+#include "SourceFocusPill.hpp"
 
 #include <utility/display-helpers.hpp>
 #include <widgets/OBSBasic.hpp>
@@ -15,6 +16,7 @@ OBSBasicPreview::OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags) : OBSQT
 {
 	ResetScrollingOffset();
 	setMouseTracking(true);
+	focusPill = new SourceFocusPill(this);
 }
 
 OBSBasicPreview::~OBSBasicPreview()
@@ -46,6 +48,11 @@ void OBSBasicPreview::Init()
 	stripedLineEffect = gs_effect_create_from_file(effect_path.c_str(), nullptr);
 	solidEffect = obs_get_base_effect(OBS_EFFECT_SOLID);
 	obs_leave_graphics();
+
+	QWidget *topLevel = this->window();
+	if (topLevel) {
+		topLevel->installEventFilter(this);
+	}
 }
 
 vec2 OBSBasicPreview::GetMouseEventPos(QMouseEvent *event)
@@ -492,7 +499,22 @@ void OBSBasicPreview::GetStretchHandleData(const vec2 &pos, bool ignoreGroup)
 		matrix4_translate3f(&screenToItem, &screenToItem, -itemUL.x, -itemUL.y, 0.0f);
 		matrix4_rotate_aa4f(&screenToItem, &screenToItem, 0.0f, 0.0f, 1.0f, RAD(-itemRot));
 
-		obs_sceneitem_get_crop(stretchItem, &startCrop);
+		if (persistentCropMode) {
+			obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+			obs_source_t *filter = GetCropFilter(source);
+			if (filter) {
+				obs_data_t *settings = obs_source_get_settings(filter);
+				startCrop.left = (int)obs_data_get_int(settings, "left");
+				startCrop.top = (int)obs_data_get_int(settings, "top");
+				startCrop.right = (int)obs_data_get_int(settings, "right");
+				startCrop.bottom = (int)obs_data_get_int(settings, "bottom");
+				obs_data_release(settings);
+			} else {
+				memset(&startCrop, 0, sizeof(startCrop));
+			}
+		} else {
+			obs_sceneitem_get_crop(stretchItem, &startCrop);
+		}
 		obs_sceneitem_get_pos(stretchItem, &startItemPos);
 
 		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
@@ -632,6 +654,7 @@ void OBSBasicPreview::mousePressEvent(QMouseEvent *event)
 	mousePos = startPos;
 	wrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);
 	changed = false;
+	UpdateFocusPill();
 }
 
 void OBSBasicPreview::UpdateCursor(uint32_t &flags)
@@ -807,6 +830,7 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		hoveredPreviewItems.clear();
 		hoveredPreviewItems.push_back(item);
 		selectedItems.clear();
+		UpdateFocusPill();
 	}
 	OBSBasic *main = OBSBasic::Get();
 	OBSDataAutoRelease rwrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);
@@ -1455,12 +1479,34 @@ void OBSBasicPreview::CropItem(const vec2 &pos)
 			crop.right, crop.bottom);
 #endif
 
-	obs_sceneitem_defer_update_begin(stretchItem);
-	obs_sceneitem_set_crop(stretchItem, &crop);
-	if (boundsType == OBS_BOUNDS_NONE) {
-		obs_sceneitem_set_pos(stretchItem, (vec2 *)&newPos);
+	if (persistentCropMode) {
+		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+		obs_source_t *filter = GetCropFilter(source);
+		if (filter) {
+			obs_data_t *settings = obs_data_create();
+			obs_data_set_int(settings, "left", crop.left);
+			obs_data_set_int(settings, "top", crop.top);
+			obs_data_set_int(settings, "right", crop.right);
+			obs_data_set_int(settings, "bottom", crop.bottom);
+			obs_data_set_bool(settings, "relative", true);
+			obs_source_update(filter, settings);
+			obs_data_release(settings);
+		}
+		obs_sceneitem_crop zero_crop = {0, 0, 0, 0};
+		obs_sceneitem_defer_update_begin(stretchItem);
+		obs_sceneitem_set_crop(stretchItem, &zero_crop);
+		if (boundsType == OBS_BOUNDS_NONE) {
+			obs_sceneitem_set_pos(stretchItem, (vec2 *)&newPos);
+		}
+		obs_sceneitem_defer_update_end(stretchItem);
+	} else {
+		obs_sceneitem_defer_update_begin(stretchItem);
+		obs_sceneitem_set_crop(stretchItem, &crop);
+		if (boundsType == OBS_BOUNDS_NONE) {
+			obs_sceneitem_set_pos(stretchItem, (vec2 *)&newPos);
+		}
+		obs_sceneitem_defer_update_end(stretchItem);
 	}
-	obs_sceneitem_defer_update_end(stretchItem);
 }
 
 void OBSBasicPreview::StretchItem(const vec2 &pos)
@@ -1652,11 +1698,12 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			if (stretchHandle == ItemHandle::Rot) {
 				RotateItem(pos);
 				setCursor(Qt::ClosedHandCursor);
-			} else if (cropping) {
+			} else if (cropping || persistentCropMode) {
 				CropItem(pos);
 			} else {
 				StretchItem(pos);
 			}
+			UpdateFocusPill();
 
 		} else if (mouseOverItems) {
 			if (cursor().shape() != Qt::SizeAllCursor) {
@@ -1664,6 +1711,7 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			}
 			selectionBox = false;
 			MoveItems(pos);
+			UpdateFocusPill();
 		} else {
 			selectionBox = true;
 			if (!mouseMoved) {
@@ -2051,7 +2099,7 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 	obs_sceneitem_crop crop;
 	obs_sceneitem_get_crop(item, &crop);
 
-	if (info.bounds_type == OBS_BOUNDS_NONE && crop_enabled(&crop)) {
+	if (info.bounds_type == OBS_BOUNDS_NONE && (crop_enabled(&crop) || prev->persistentCropMode)) {
 #define DRAW_SIDE(side, x1, y1, x2, y2)                                                                \
 	if (hovered && !selected) {                                                                    \
 		gs_eparam_t *colParam = gs_effect_get_param_by_name(prev->solidEffect, "color");       \
@@ -2059,7 +2107,7 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 		while (gs_effect_loop(prev->solidEffect, "Solid")) {                                   \
 			DrawLine(x1, y1, x2, y2, HANDLE_RADIUS *pixelRatio / 2, boxScale);             \
 		}                                                                                      \
-	} else if (crop.side > 0) {                                                                    \
+	} else if (crop.side > 0 || prev->persistentCropMode) {                                        \
 		gs_eparam_t *colParam = gs_effect_get_param_by_name(prev->stripedLineEffect, "color"); \
 		gs_effect_set_vec4(colParam, &green);                                                  \
 		prev->DrawStripedLine(x1, y1, x2, y2, HANDLE_RADIUS *pixelRatio / 2, boxScale);        \
@@ -2739,4 +2787,116 @@ void OBSBasicPreview::UpdateYScrollBar(float cy)
 
 	QSignalBlocker sig(main->ui->previewYScrollBar);
 	main->ui->previewYScrollBar->setValue(int(-scrollingOffset.y));
+}
+
+struct CropFilterFindData {
+	obs_source_t *found = nullptr;
+};
+
+obs_source_t *OBSBasicPreview::GetCropFilter(obs_source_t *source)
+{
+	if (!source) return nullptr;
+
+	obs_source_t *filter = obs_source_get_filter_by_name(source, "Crop/Pad (Pill)");
+	if (filter) {
+		return filter;
+	}
+
+	CropFilterFindData data;
+	obs_source_enum_filters(source, [](obs_source_t *, obs_source_t *filter, void *param) {
+		CropFilterFindData *d = (CropFilterFindData *)param;
+		const char *id = obs_source_get_id(filter);
+		if (strcmp(id, "crop_filter") == 0) {
+			d->found = filter;
+		}
+	}, &data);
+
+	if (data.found) {
+		return data.found;
+	}
+
+	OBSSourceAutoRelease new_filter = obs_source_create("crop_filter", "Crop/Pad (Pill)", nullptr, nullptr);
+	if (new_filter) {
+		obs_source_filter_add(source, new_filter);
+		return new_filter.Get();
+	}
+
+	return nullptr;
+}
+
+void OBSBasicPreview::UpdateFocusPill()
+{
+	if (!focusPill) {
+		return;
+	}
+
+	OBSBasic *main = OBSBasic::Get();
+	OBSSceneItem item = main->GetCurrentSceneItem();
+
+	if (!item) {
+		focusPill->UpdateState(nullptr);
+		return;
+	}
+
+	matrix4 boxTransform;
+	obs_sceneitem_get_box_transform(item, &boxTransform);
+
+	vec3 corners[4] = {
+		{{{0.0f, 0.0f, 0.0f}}},
+		{{{1.0f, 0.0f, 0.0f}}},
+		{{{0.0f, 1.0f, 0.0f}}},
+		{{{1.0f, 1.0f, 0.0f}}}
+	};
+
+	float minX = 1e9f, maxX = -1e9f;
+	float minY = 1e9f, maxY = -1e9f;
+
+	float pixelRatio = main->GetDevicePixelRatio();
+
+	for (int i = 0; i < 4; i++) {
+		vec3 scenePos;
+		vec3_transform(&scenePos, &corners[i], &boxTransform);
+
+		// Convert scenePos (canvas coordinates) to widget-relative physical pixels
+		float x = scenePos.x * main->previewScale + main->previewX;
+		float y = scenePos.y * main->previewScale + main->previewY;
+
+		// Convert widget physical pixels to device independent pixels (logical Qt pixels)
+		x /= pixelRatio;
+		y /= pixelRatio;
+
+		if (x < minX) minX = x;
+		if (x > maxX) maxX = x;
+		if (y < minY) minY = y;
+		if (y > maxY) maxY = y;
+	}
+
+	int pillWidth = focusPill->width();
+	int pillHeight = focusPill->height();
+
+	// If the size is uninitialized (e.g. first show), use estimated size
+	if (pillWidth <= 0 || pillHeight <= 0) {
+		pillWidth = 240;
+		pillHeight = 36;
+	}
+
+	int x = int((minX + maxX) / 2.0f - pillWidth / 2.0f);
+	int y = int(minY - pillHeight - 10); // 10 pixels spacing above source
+
+	// Keep the pill widget within the preview boundaries
+	int padding = 10;
+	x = std::clamp(x, padding, this->width() - pillWidth - padding);
+	y = std::clamp(y, padding, this->height() - pillHeight - padding);
+
+	QPoint globalPos = this->mapToGlobal(QPoint(x, y));
+	focusPill->move(globalPos);
+	focusPill->UpdateState(item);
+}
+
+bool OBSBasicPreview::eventFilter(QObject *obj, QEvent *event)
+{
+	if (event->type() == QEvent::Move || event->type() == QEvent::Resize) {
+		UpdateFocusPill();
+	}
+	return OBSQTDisplay::eventFilter(obj, event);
 }
