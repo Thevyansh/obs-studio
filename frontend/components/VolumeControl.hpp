@@ -6,7 +6,7 @@
 #include <components/VolumeSlider.hpp>
 
 #include <Idian/Utils.hpp>
-#include <QFrame>
+#include <widgets/ModernCard.hpp>
 #include <QPushButton>
 #include <QWidget>
 
@@ -15,7 +15,7 @@ class QBoxLayout;
 class QLabel;
 class VolumeMeter;
 
-class VolumeControl : public QFrame {
+class VolumeControl : public ModernCard {
 	Q_OBJECT
 
 public:

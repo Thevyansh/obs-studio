@@ -33,6 +33,8 @@ target_sources(
     utility/OBSEventFilter.hpp
     utility/OBSProxyStyle.cpp
     utility/OBSProxyStyle.hpp
+    utility/ModernAnimations.cpp
+    utility/ModernAnimations.hpp
     utility/OBSTheme.hpp
     utility/OBSThemeVariable.hpp
     utility/OBSTranslator.cpp

@@ -46,6 +46,14 @@ target_sources(
     widgets/OBSBasic_YouTube.cpp
     widgets/OBSBasicControls.cpp
     widgets/OBSBasicControls.hpp
+    widgets/OBSCustomTitleBar.cpp
+    widgets/OBSCustomTitleBar.hpp
+    widgets/OBSControlsBar.cpp
+    widgets/OBSControlsBar.hpp
+    widgets/ModernCard.cpp
+    widgets/ModernCard.hpp
+    widgets/ModernButton.cpp
+    widgets/ModernButton.hpp
     widgets/OBSBasicPreview.cpp
     widgets/OBSBasicPreview.hpp
     widgets/OBSBasicStats.cpp

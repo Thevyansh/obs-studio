@@ -970,7 +970,7 @@
    <addaction name="menuBasic_MainMenu_Help"/>
   </widget>
   <widget class="OBSBasicStatusBar" name="statusbar"/>
-  <widget class="OBSDock" name="scenesDock">
+  <widget class="ModernDock" name="scenesDock">
    <property name="features">
     <set>QDockWidget::DockWidgetClosable|QDockWidget::DockWidgetFloatable|QDockWidget::DockWidgetMovable</set>
    </property>
@@ -1099,7 +1099,7 @@
     </layout>
    </widget>
   </widget>
-  <widget class="OBSDock" name="sourcesDock">
+  <widget class="ModernDock" name="sourcesDock">
    <property name="features">
     <set>QDockWidget::DockWidgetClosable|QDockWidget::DockWidgetFloatable|QDockWidget::DockWidgetMovable</set>
    </property>
@@ -1228,7 +1228,7 @@
     </layout>
    </widget>
   </widget>
-  <widget class="OBSDock" name="mixerDock">
+  <widget class="ModernDock" name="mixerDock">
    <property name="contextMenuPolicy">
     <enum>Qt::CustomContextMenu</enum>
    </property>
@@ -1261,7 +1261,7 @@
     </layout>
    </widget>
   </widget>
-  <widget class="OBSDock" name="transitionsDock">
+  <widget class="ModernDock" name="transitionsDock">
    <property name="features">
     <set>QDockWidget::DockWidgetClosable|QDockWidget::DockWidgetFloatable|QDockWidget::DockWidgetMovable</set>
    </property>
@@ -2254,9 +2254,9 @@
    <header>components/SceneTree.hpp</header>
   </customwidget>
   <customwidget>
-   <class>OBSDock</class>
+   <class>ModernDock</class>
    <extends>QDockWidget</extends>
-   <header>docks/OBSDock.hpp</header>
+   <header>docks/ModernDock.hpp</header>
    <container>1</container>
   </customwidget>
   <customwidget>

@@ -82,6 +82,46 @@
     --bg_base: var(--grey6);
     --bg_preview: var(--grey8);
 
+    /* Elevation / Surface System */
+    --surface_0: var(--grey8);           /* deepest bg */
+    --surface_1: var(--grey7);           /* window bg */
+    --surface_2: var(--grey6);           /* card bg */
+    --surface_3: var(--grey5);           /* raised card / hover */
+    --surface_4: var(--grey4);           /* elevated / active */
+
+    /* Shadow / Border System */
+    --card_border: "rgba(255, 255, 255, 0.06)";
+    --card_border_hover: "rgba(255, 255, 255, 0.12)";
+
+    /* Expanded Border Radii */
+    --radius_none: 0px;
+    --radius_sm: 4px;
+    --radius_md: 8px;
+    --radius_lg: 12px;
+    --radius_xl: 16px;
+    --radius_full: 9999px;
+
+    /* Spacing Scale (8px grid base) */
+    --space_1: 4px;
+    --space_2: 8px;
+    --space_3: 12px;
+    --space_4: 16px;
+    --space_5: 20px;
+    --space_6: 24px;
+    --space_8: 32px;
+
+    /* Typography Scale */
+    --font_xs: 10px;
+    --font_sm: 11px;
+    --font_md: 13px;
+    --font_lg: 15px;
+    --font_xl: 18px;
+    --font_2xl: 22px;
+
+    /* Interactive States */
+    --hover_opacity: 0.08;
+    --active_opacity: 0.12;
+
     --primary: var(--blue3);
     --primary_light: var(--blue2);
     --primary_lighter: var(--blue1);
@@ -532,7 +572,7 @@ QWidget {
     selection-background-color: var(--primary);
     selection-color: var(--text);
     font-size: var(--font_base);
-    font-family: 'Open Sans', '.AppleSystemUIFont', Helvetica, Arial, 'MS Shell Dlg', sans-serif;
+    font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'Open Sans', '.AppleSystemUIFont', sans-serif;
 }
 
 QWidget:disabled {
@@ -542,11 +582,14 @@ QWidget:disabled {
 /* Container windows */
 
 QDialog,
-QMainWindow,
 QStatusBar,
 QMenuBar,
 QMenu {
     background-color: var(--bg_window);
+}
+
+QMainWindow {
+    background-color: transparent;
 }
 
 /* macOS Separator Fix */
@@ -673,7 +716,7 @@ QToolBar::separator {
 /* Item Lists */
 
 QListWidget {
-    border-radius: var(--border_radius);
+    border-radius: var(--radius_md);
 }
 
 QListWidget::item {
@@ -683,13 +726,13 @@ QListWidget::item {
 QListView,
 QListWidget,
 QMenu {
-    padding: var(--spacing_base);
+    padding: var(--space_2);
     outline: none;
 }
 
 QListWidget::item,
 SourceTreeItem {
-    padding: var(--padding_large) var(--padding_large);
+    padding: var(--space_2) var(--space_3);
 }
 
 QMenu::item,
@@ -2786,3 +2829,399 @@ AlignmentSelector::indicator:disabled {
 AlignmentSelector::indicator:checked:disabled {
     background: var(--grey3);
 }
+
+/* Custom Title Bar Redesign */
+#OBSCustomTitleBar {
+    background-color: transparent;
+    border-bottom: none;
+    min-height: 40px;
+    max-height: 40px;
+}
+
+#OBSCustomTitleBar QLabel {
+    color: var(--text);
+}
+
+#OBSCustomTitleBar QLabel#titleLabel {
+    color: var(--text_muted);
+}
+
+/* Horizontal Controls Buttons */
+#OBSCustomTitleBar QPushButton {
+    background-color: var(--button_bg);
+    border: 1px solid var(--button_border);
+    border-radius: var(--border_radius);
+    color: var(--text);
+    padding: 4px 12px;
+    font-size: 11px;
+}
+
+#OBSCustomTitleBar QPushButton:hover {
+    background-color: var(--button_bg_hover);
+    border-color: var(--button_border_hover);
+}
+
+#OBSCustomTitleBar QPushButton:pressed {
+    background-color: var(--button_bg_down);
+}
+
+#OBSCustomTitleBar QPushButton:disabled {
+    background-color: var(--button_bg_disabled);
+    color: var(--text_disabled);
+}
+
+/* Active Highlight States */
+#OBSCustomTitleBar QPushButton[state-active="true"]#streamButton {
+    background-color: var(--primary);
+    border-color: var(--primary_light);
+    color: var(--text);
+}
+
+#OBSCustomTitleBar QPushButton[state-active="true"]#streamButton:hover {
+    background-color: var(--primary_light);
+}
+
+#OBSCustomTitleBar QPushButton[state-active="true"]#recordButton {
+    background-color: var(--danger);
+    border-color: var(--danger);
+    color: var(--text);
+}
+
+#OBSCustomTitleBar QPushButton[state-active="true"]#recordButton:hover {
+    background-color: #F43F5E;
+}
+
+#OBSCustomTitleBar QPushButton[state-active="true"]#replayBufferButton {
+    background-color: var(--warning);
+    border-color: var(--warning);
+    color: var(--black1);
+}
+
+#OBSCustomTitleBar QPushButton[state-active="true"]#modeSwitch {
+    background-color: var(--primary);
+    border-color: var(--primary_light);
+    color: var(--text);
+}
+
+/* Window Control Buttons (Minimize, Maximize, Close) */
+#OBSCustomTitleBar QPushButton#minimizeBtn,
+#OBSCustomTitleBar QPushButton#maximizeBtn,
+#OBSCustomTitleBar QPushButton#closeBtn {
+    background-color: transparent;
+    border: none;
+    border-radius: 0px;
+    color: var(--text);
+    font-size: 10px;
+    padding: 0px;
+    min-width: 46px;
+    max-width: 46px;
+    min-height: 40px;
+    max-height: 40px;
+}
+
+#OBSCustomTitleBar QPushButton#minimizeBtn:hover,
+#OBSCustomTitleBar QPushButton#maximizeBtn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+#OBSCustomTitleBar QPushButton#minimizeBtn:pressed,
+#OBSCustomTitleBar QPushButton#maximizeBtn:pressed {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+#OBSCustomTitleBar QPushButton#closeBtn:hover {
+    background-color: #E81123;
+    color: white;
+}
+
+#OBSCustomTitleBar QPushButton#closeBtn:pressed {
+    background-color: #C42B1C;
+    color: white;
+}
+
+/* OBSControlsBar Styling */
+#OBSControlsBar {
+    background-color: transparent;
+    border-top: none;
+    min-height: 52px;
+    max-height: 52px;
+}
+
+#OBSControlsBar QPushButton,
+#OBSControlsBar ModernButton {
+    background: rgba(255, 255, 255, 0.08) !important;
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 20px !important; /* Perfectly round for 40x40 size */
+    margin: 0px !important;
+    padding: 0px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+}
+
+#OBSControlsBar QPushButton:hover,
+#OBSControlsBar ModernButton:hover {
+    background: rgba(255, 255, 255, 0.15) !important;
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+#OBSControlsBar QPushButton:pressed,
+#OBSControlsBar ModernButton:pressed {
+    background: rgba(255, 255, 255, 0.05) !important;
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+#OBSControlsBar QPushButton:disabled,
+#OBSControlsBar ModernButton:disabled {
+    background: rgba(255, 255, 255, 0.02) !important;
+    background-color: rgba(255, 255, 255, 0.02) !important;
+    border-color: rgba(255, 255, 255, 0.04) !important;
+    opacity: 0.35;
+}
+
+/* Active Highlight States */
+#OBSControlsBar QPushButton[state-active="true"]#streamButton,
+#OBSControlsBar ModernButton[state-active="true"]#streamButton {
+    background: var(--primary) !important;
+    background-color: var(--primary) !important;
+    border-color: var(--primary_light) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#streamButton:hover,
+#OBSControlsBar ModernButton[state-active="true"]#streamButton:hover {
+    background: var(--primary_light) !important;
+    background-color: var(--primary_light) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#recordButton,
+#OBSControlsBar ModernButton[state-active="true"]#recordButton {
+    background: var(--danger) !important;
+    background-color: var(--danger) !important;
+    border-color: #F43F5E !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#recordButton:hover,
+#OBSControlsBar ModernButton[state-active="true"]#recordButton:hover {
+    background: #F43F5E !important;
+    background-color: #F43F5E !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#replayBufferButton,
+#OBSControlsBar ModernButton[state-active="true"]#replayBufferButton {
+    background: var(--warning) !important;
+    background-color: var(--warning) !important;
+    border-color: var(--warning) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#modeSwitch,
+#OBSControlsBar ModernButton[state-active="true"]#modeSwitch {
+    background: var(--primary) !important;
+    background-color: var(--primary) !important;
+    border-color: var(--primary_light) !important;
+}
+
+
+
+/* Modern Card System */
+ModernCard {
+    background-color: var(--surface_2);
+    border: 1px solid var(--card_border);
+    border-radius: var(--radius_md);
+}
+
+ModernCard[rounded="false"] {
+    border-radius: var(--radius_none);
+}
+
+ModernCard[elevation="0"] {
+    background-color: var(--surface_1);
+}
+
+ModernCard[elevation="1"] {
+    background-color: var(--surface_2);
+}
+
+ModernCard[elevation="2"] {
+    background-color: var(--surface_3);
+    border-color: var(--card_border_hover);
+}
+
+ModernCard[elevation="3"] {
+    background-color: var(--surface_4);
+    border-color: var(--card_border_hover);
+}
+
+ModernCard[hoverable="true"]:hover {
+    background-color: var(--surface_3);
+    border-color: var(--card_border_hover);
+}
+
+/* Modern Button System */
+ModernButton {
+    background-color: var(--surface_3);
+    border: 1px solid var(--card_border);
+    border-radius: var(--radius_sm);
+    color: var(--text);
+    padding: var(--space_2) var(--space_4);
+    font-size: var(--font_sm);
+    font-weight: bold;
+}
+
+ModernButton:hover {
+    background-color: var(--surface_4);
+    border-color: var(--card_border_hover);
+}
+
+ModernButton:pressed {
+    background-color: var(--surface_2);
+}
+
+ModernButton:disabled {
+    background-color: var(--button_bg_disabled);
+    color: var(--text_disabled);
+}
+
+/* Button Variants */
+ModernButton[variant="primary"] {
+    background-color: var(--primary);
+    border-color: var(--primary_light);
+    color: var(--white1);
+}
+
+ModernButton[variant="primary"]:hover {
+    background-color: var(--primary_light);
+}
+
+ModernButton[variant="primary"]:pressed {
+    background-color: var(--primary_dark);
+}
+
+ModernButton[variant="ghost"] {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--text_muted);
+}
+
+ModernButton[variant="ghost"]:hover {
+    background-color: rgba(255, 255, 255, var(--hover_opacity));
+    color: var(--text);
+}
+
+ModernButton[variant="ghost"]:pressed {
+    background-color: rgba(255, 255, 255, var(--active_opacity));
+}
+
+ModernButton[variant="danger"] {
+    background-color: var(--danger);
+    border-color: var(--red2);
+    color: var(--white1);
+}
+
+ModernButton[variant="danger"]:hover {
+    background-color: var(--red2);
+}
+
+ModernButton[variant="success"] {
+    background-color: var(--green3);
+    border-color: var(--green2);
+    color: var(--white1);
+}
+
+ModernButton[variant="success"]:hover {
+    background-color: var(--green2);
+}
+
+/* Button Sizes */
+ModernButton[buttonSize="small"] {
+    padding: var(--space_1) var(--space_2);
+    font-size: var(--font_xs);
+}
+
+ModernButton[buttonSize="large"] {
+    padding: var(--space_3) var(--space_5);
+    font-size: var(--font_md);
+}
+
+/* Modern Dock System */
+ModernDock {
+    background: transparent;
+    border: none;
+}
+
+ModernDock > QWidget {  /* content area */
+    background: var(--surface_2);
+    border: 1px solid var(--card_border);
+    border-radius: var(--radius_md);
+    padding: var(--space_2);
+}
+
+ModernDock::title {
+    background: var(--surface_2);
+    border: 1px solid var(--card_border);
+    border-bottom: none;
+    border-radius: var(--radius_md) var(--radius_md) 0 0;
+    padding: var(--space_2) var(--space_3);
+    font-weight: 600;
+    font-size: var(--font_sm);
+    color: var(--text_muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Modern Scenes and Sources Lists */
+SceneTree {
+    background-color: transparent;
+    border: none;
+    padding: var(--space_1);
+}
+
+SceneTree::item {
+    border-radius: var(--radius_md);
+    padding: var(--space_2) var(--space_3);
+    margin-bottom: var(--space_1);
+    color: var(--text);
+}
+
+SceneTree::item:selected {
+    background-color: var(--primary);
+    color: var(--white1);
+}
+
+SceneTree::item:hover:!selected {
+    background-color: rgba(255, 255, 255, var(--hover_opacity));
+}
+
+SourceTree {
+    background-color: transparent;
+    border: none;
+    padding: var(--space_1);
+}
+
+SourceTreeItem {
+    background-color: var(--surface_2);
+    border: 1px solid var(--card_border);
+    border-radius: var(--radius_md);
+    padding: var(--space_2) var(--space_3);
+    margin-bottom: var(--space_1);
+}
+
+SourceTreeItem:hover {
+    background-color: var(--surface_3);
+    border-color: var(--card_border_hover);
+}
+
+SourceTreeItem[state-active="true"] {
+    border-color: var(--primary);
+}
+
+
+
+
+
+

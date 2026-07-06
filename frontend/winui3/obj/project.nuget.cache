@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "NxGNX5qVwL4=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\thevy\\Documents\\Projects\\Obs Project\\frontend\\winui3\\obs-winui3.vcxproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\thevy\\.nuget\\packages\\microsoft.windows.cppwinrt\\2.0.240111.5\\microsoft.windows.cppwinrt.2.0.240111.5.nupkg.sha512",
+    "C:\\Users\\thevy\\.nuget\\packages\\microsoft.windows.sdk.buildtools\\10.0.22621.756\\microsoft.windows.sdk.buildtools.10.0.22621.756.nupkg.sha512",
+    "C:\\Users\\thevy\\.nuget\\packages\\microsoft.windowsappsdk\\1.5.240311000\\microsoft.windowsappsdk.1.5.240311000.nupkg.sha512"
+  ],
+  "logs": []
+}

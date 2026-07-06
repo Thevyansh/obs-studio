@@ -50,15 +50,18 @@ VolumeControl::VolumeControl(obs_source_t *source, QWidget *parent, bool vertica
 	  obs_fader(obs_fader_create(OBS_FADER_LOG)),
 	  vertical(vertical),
 	  contextMenu(nullptr),
-	  QFrame(parent)
+	  ModernCard(parent)
 {
+	setElevation(2);
+	setHoverable(true);
+
 	utils = std::make_unique<idian::Utils>(this);
 
 	uuid = obs_source_get_uuid(source);
 
 	mainLayout = new QBoxLayout(QBoxLayout::LeftToRight, this);
-	mainLayout->setContentsMargins(0, 0, 0, 0);
-	mainLayout->setSpacing(0);
+	mainLayout->setContentsMargins(12, 12, 12, 12);
+	mainLayout->setSpacing(8);
 	setLayout(mainLayout);
 
 	categoryLabel = new QLabel("Active");
@@ -243,8 +246,8 @@ void VolumeControl::obsSourceDestroy(void *data, calldata_t *)
 void VolumeControl::setLayoutVertical(bool vertical)
 {
 	QBoxLayout *newLayout = new QBoxLayout(QBoxLayout::TopToBottom);
-	newLayout->setContentsMargins(0, 0, 0, 0);
-	newLayout->setSpacing(0);
+	newLayout->setContentsMargins(12, 12, 12, 12);
+	newLayout->setSpacing(8);
 
 	if (vertical) {
 		setMaximumWidth(110);

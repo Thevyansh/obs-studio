@@ -22,6 +22,17 @@
 
 #include "ColorSelect.hpp"
 #include "OBSBasicControls.hpp"
+#include "OBSCustomTitleBar.hpp"
+#include "OBSControlsBar.hpp"
+#include <docks/ModernDock.hpp>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <windowsx.h>
+#include <dwmapi.h>
+#pragma comment(lib, "dwmapi.lib")
+#endif
 #include "OBSBasicStats.hpp"
 #include "plugin-manager/PluginManager.hpp"
 
@@ -32,6 +43,7 @@
 #endif
 #include <dialogs/NameDialog.hpp>
 #include <dialogs/OBSAbout.hpp>
+#include <dialogs/OBSTransparencySettings.hpp>
 #include <dialogs/OBSBasicAdvAudio.hpp>
 #include <dialogs/OBSBasicFilters.hpp>
 #include <dialogs/OBSBasicInteraction.hpp>
@@ -254,6 +266,15 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 	api = InitializeAPIInterface(this);
 
 	ui->setupUi(this);
+
+
+
+#ifdef _WIN32
+	if (!config_has_user_value(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop")) {
+		config_set_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop", true);
+	}
+	UpdateAcrylicBackdrop();
+#endif
 	ui->previewDisabledWidget->setVisible(false);
 
 	/* Set up streaming connections */
@@ -290,33 +311,13 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 		Qt::DirectConnection);
 
 	/* Add controls dock */
-	OBSBasicControls *controls = new OBSBasicControls(this);
-	controlsDock = new OBSDock(this);
+	controlsBar = new OBSControlsBar(this);
+	controlsDock = new ModernDock(this);
 	controlsDock->setObjectName(QString::fromUtf8("controlsDock"));
 	controlsDock->setWindowTitle(QTStr("Basic.Main.Controls"));
-	/* Parenting is done there so controls will be deleted alongside controlsDock */
-	controlsDock->setWidget(controls);
-
-	connect(controls, &OBSBasicControls::StreamButtonClicked, this, &OBSBasic::StreamActionTriggered);
-
-	connect(controls, &OBSBasicControls::StartStreamMenuActionClicked, this, &OBSBasic::StartStreaming);
-	connect(controls, &OBSBasicControls::StopStreamMenuActionClicked, this, &OBSBasic::StopStreaming);
-	connect(controls, &OBSBasicControls::ForceStopStreamMenuActionClicked, this, &OBSBasic::ForceStopStreaming);
-
-	connect(controls, &OBSBasicControls::BroadcastButtonClicked, this, &OBSBasic::BroadcastButtonClicked);
-
-	connect(controls, &OBSBasicControls::RecordButtonClicked, this, &OBSBasic::RecordActionTriggered);
-	connect(controls, &OBSBasicControls::PauseRecordButtonClicked, this, &OBSBasic::RecordPauseToggled);
-
-	connect(controls, &OBSBasicControls::ReplayBufferButtonClicked, this, &OBSBasic::ReplayBufferActionTriggered);
-	connect(controls, &OBSBasicControls::SaveReplayBufferButtonClicked, this, &OBSBasic::ReplayBufferSave);
-
-	connect(controls, &OBSBasicControls::VirtualCamButtonClicked, this, &OBSBasic::VirtualCamActionTriggered);
-	connect(controls, &OBSBasicControls::VirtualCamConfigButtonClicked, this, &OBSBasic::OpenVirtualCamConfig);
-
-	connect(controls, &OBSBasicControls::StudioModeButtonClicked, this, &OBSBasic::TogglePreviewProgramMode);
-
-	connect(controls, &OBSBasicControls::SettingsButtonClicked, this, &OBSBasic::on_action_Settings_triggered);
+	/* Parenting is done there so controlsBar will be deleted alongside controlsDock */
+	controlsDock->setWidget(controlsBar);
+	controlsDock->setVisible(true);
 
 	/* Set up transitions combobox connections */
 	connect(this, &OBSBasic::TransitionAdded, this, [this](const QString &name, const QString &uuid) {
@@ -365,7 +366,7 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 
 	startingDockLayout = saveState();
 
-	statsDock = new OBSDock();
+	statsDock = new ModernDock();
 	statsDock->setObjectName(QStringLiteral("statsDock"));
 	statsDock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable |
 			       QDockWidget::DockWidgetFloatable);
@@ -533,7 +534,8 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 	SETUP_DOCK(ui->sourcesDock);
 	SETUP_DOCK(ui->mixerDock);
 	SETUP_DOCK(ui->transitionsDock);
-	SETUP_DOCK(controlsDock);
+	setupDockAction(controlsDock);
+	controlsDock->setVisible(true);
 	SETUP_DOCK(statsDock);
 #undef SETUP_DOCK
 
@@ -594,6 +596,13 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 	UpdatePreviewSafeAreas();
 	UpdatePreviewSpacingHelpers();
 	UpdatePreviewOverflowSettings();
+
+	int opacity = config_get_int(App()->GetUserConfig(), "Appearance", "DockOpacity");
+	if (opacity < 0 || opacity > 100) {
+		opacity = 0;
+		config_set_int(App()->GetUserConfig(), "Appearance", "DockOpacity", opacity);
+	}
+	UpdateDockOpacity(opacity);
 }
 
 static const double scaled_vals[] = {1.0, 1.25, (1.0 / 0.75), 1.5, (1.0 / 0.6), 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 0.0};
@@ -1256,6 +1265,18 @@ void OBSBasic::OBSInit()
 		}
 	}
 
+	if (controlsDock) {
+		controlsDock->setVisible(true);
+	}
+
+#ifdef _WIN32
+	/* Deferred re-application: restoreState() above may have created
+	 * floating dock HWNDs.  Give them time to be fully realised by
+	 * the window manager, then re-apply DWM attributes so that the
+	 * Acrylic backdrop renders on the very first visible frame. */
+	QTimer::singleShot(100, this, &OBSBasic::UpdateAcrylicBackdrop);
+#endif
+
 	bool pre23Defaults = config_get_bool(App()->GetUserConfig(), "General", "Pre23Defaults");
 	if (pre23Defaults) {
 		bool resetDockLock23 = config_get_bool(App()->GetUserConfig(), "General", "ResetDockLock23");
@@ -1318,6 +1339,21 @@ void OBSBasic::OBSInit()
 	/* Add multiview menu      */
 
 	ui->viewMenu->addSeparator();
+
+	QAction *actionAcrylic = new QAction(QTStr("Basic.MainMenu.View.EnableAcrylic"), this);
+	actionAcrylic->setCheckable(true);
+	if (!config_has_user_value(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop")) {
+		config_set_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop", true);
+	}
+	bool enableAcrylic = config_get_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop");
+	actionAcrylic->setChecked(enableAcrylic);
+	ui->viewMenu->addAction(actionAcrylic);
+
+	QAction *actionTransparency = new QAction(QTStr("Basic.MainMenu.View.TransparencySettings"), this);
+	ui->viewMenu->addAction(actionTransparency);
+
+	connect(actionAcrylic, &QAction::toggled, this, &OBSBasic::ToggleAcrylicBackdrop);
+	connect(actionTransparency, &QAction::triggered, this, &OBSBasic::OpenTransparencySettings);
 
 	connect(ui->viewMenu->menuAction(), &QAction::hovered, this, &OBSBasic::updateMultiviewProjectorMenu);
 	OBSBasic::updateMultiviewProjectorMenu();
@@ -1759,7 +1795,7 @@ void OBSBasic::closeEvent(QCloseEvent *event)
 	closeWindow();
 }
 
-bool OBSBasic::nativeEvent(const QByteArray &, void *message, qintptr *)
+bool OBSBasic::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
 {
 #ifdef _WIN32
 	const MSG &msg = *static_cast<MSG *>(message);
@@ -1773,9 +1809,12 @@ bool OBSBasic::nativeEvent(const QByteArray &, void *message, qintptr *)
 		for (OBSQTDisplay *const display : findChildren<OBSQTDisplay *>()) {
 			display->OnDisplayChange();
 		}
+		break;
 	}
 #else
+	UNUSED_PARAMETER(eventType);
 	UNUSED_PARAMETER(message);
+	UNUSED_PARAMETER(result);
 #endif
 
 	return false;
@@ -2243,4 +2282,82 @@ OBSPromptResult OBSBasic::PromptForName(const OBSPromptRequest &request, const O
 void OBSBasic::on_actionOpenPluginManager_triggered()
 {
 	App()->pluginManagerOpenDialog();
+}
+
+void OBSBasic::ToggleAcrylicBackdrop(bool enable)
+{
+	config_set_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop", enable);
+	config_save_safe(App()->GetUserConfig(), "tmp", nullptr);
+	UpdateAcrylicBackdrop();
+}
+
+void OBSBasic::OpenTransparencySettings()
+{
+	OBSTransparencySettings dialog(this);
+	dialog.exec();
+}
+
+void OBSBasic::UpdateDockOpacity(int opacityPercentage)
+{
+	double opacity = opacityPercentage / 100.0;
+
+	for (ModernDock *dock : findChildren<ModernDock *>()) {
+		dock->UpdateAcrylic();
+	}
+
+	if (ui && ui->menubar) {
+		QString menuBarQss = QString("QMenuBar { background: rgba(0, 0, 0, %1) !important; }").arg(opacity);
+		ui->menubar->setStyleSheet(menuBarQss);
+	}
+
+	if (ui && ui->statusbar) {
+		QString statusBarQss = QString(
+			"QStatusBar { background: rgba(0, 0, 0, %1) !important; }"
+			"OBSBasicStatusBar { background: rgba(0, 0, 0, %1) !important; }"
+		).arg(opacity);
+		ui->statusbar->setStyleSheet(statusBarQss);
+	}
+
+	QWidget *contextContainer = findChild<QWidget *>("contextContainer");
+	if (contextContainer) {
+		QString contextQss = QString("background: rgba(0, 0, 0, %1) !important;").arg(opacity);
+		contextContainer->setStyleSheet(contextQss);
+	}
+
+	QWidget *previewXContainer = findChild<QWidget *>("previewXContainer");
+	if (previewXContainer) {
+		QString previewXQss = QString("background: rgba(0, 0, 0, %1) !important;").arg(opacity);
+		previewXContainer->setStyleSheet(previewXQss);
+	}
+}
+
+void OBSBasic::UpdateAcrylicBackdrop()
+{
+#ifdef _WIN32
+	bool enableAcrylic = config_get_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop");
+	if (enableAcrylic) {
+		setAttribute(Qt::WA_TranslucentBackground, true);
+		HWND hwnd = (HWND)winId();
+		MARGINS margins = {-1, -1, -1, -1};
+		DwmExtendFrameIntoClientArea(hwnd, &margins);
+		DWORD backdrop = 3; // DWMSBT_TRANSIENTWINDOW (Acrylic)
+		DwmSetWindowAttribute(hwnd, 38, &backdrop, sizeof(backdrop));
+
+		/* Kick DWM into re-compositing the backdrop right away */
+		SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+			     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+				     SWP_NOZORDER | SWP_NOACTIVATE);
+	} else {
+		setAttribute(Qt::WA_TranslucentBackground, false);
+		MARGINS margins = {0, 0, 0, 0};
+		DwmExtendFrameIntoClientArea((HWND)winId(), &margins);
+		DWORD backdrop = 1; // DWMSBT_NONE
+		DwmSetWindowAttribute((HWND)winId(), 38, &backdrop, sizeof(backdrop));
+	}
+	update();
+
+	for (ModernDock *dock : findChildren<ModernDock *>()) {
+		dock->UpdateAcrylic();
+	}
+#endif
 }

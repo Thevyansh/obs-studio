@@ -1,0 +1,864 @@
+@OBSThemeMeta {
+    name: 'Glass';
+    id: 'com.obsproject.Yami.Glass';
+    extends: 'com.obsproject.Yami';
+    author: 'Antigravity';
+    dark: 'true';
+}
+
+@OBSThemeVars {
+    /* Glass / Acrylic overrides */
+    --dock_bg: transparent;
+    --dock_border: transparent;
+    --scrollbar_bg: transparent;
+    --scrollbar_size: 6px;
+    --scrollbar_handle: rgba(255, 255, 255, 0.15);
+    --scrollbar_hover: rgba(255, 255, 255, 0.30);
+    --scrollbar_down: rgba(255, 255, 255, 0.45);
+    --scrollbar_border: transparent;
+}
+
+/* Card Layout on Dock Content Areas */
+ModernDock {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+ModernDock::title {
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-top-left-radius: 10px !important;
+    border-top-right-radius: 10px !important;
+    border-bottom-left-radius: 0px !important;
+    border-bottom-right-radius: 0px !important;
+    padding: 8px 12px !important;
+    margin: 0px !important;
+    font-weight: 600 !important;
+    font-size: 11px !important;
+    color: #FFFFFF !important;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+ModernDock > QWidget {  /* content area card */
+    background: rgba(0, 0, 0, 0.40);
+    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+    border-top: none !important;
+    border-top-left-radius: 0px !important;
+    border-top-right-radius: 0px !important;
+    border-bottom-left-radius: 10px !important;
+    border-bottom-right-radius: 10px !important;
+    padding: 6px !important;
+    margin: 0px !important;
+}
+
+/* Explicitly disable borders on internal layouts/frames to contain everything inside the card */
+#scenesFrame,
+#sourcesFrame,
+#transitionsFrame {
+    border: none !important;
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+/* Translucent Capsule Menu Bar & Title Bar */
+QMenuBar {
+    background-color: rgba(0, 0, 0, 0.40);
+    background: rgba(0, 0, 0, 0.40);
+    border: none !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.20) !important;
+    padding: 2px 6px !important;
+    color: #FFFFFF !important;
+}
+
+QMenuBar::item {
+    color: #FFFFFF !important;
+}
+
+#OBSTitleContainer {
+    background-color: transparent !important;
+    background: transparent !important;
+    border: none !important;
+}
+
+#OBSCustomTitleBar {
+    background-color: transparent !important;
+    background: transparent !important;
+    border: none !important;
+}
+
+/* Translucent Capsule Status Bar */
+QStatusBar,
+OBSBasicStatusBar {
+    background-color: rgba(0, 0, 0, 0.40);
+    background: rgba(0, 0, 0, 0.40);
+    border: none !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.20) !important;
+    padding: 2px 6px !important;
+    color: #FFFFFF !important;
+}
+
+OBSBasicStatusBar QLabel {
+    color: #FFFFFF !important;
+}
+
+StatusBarWidget > QFrame {
+    border: none !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.15) !important;
+    padding: 0px var(--padding_xlarge) var(--padding_small) !important;
+}
+
+/* Translucent Capsule Preview Settings and Scrollbars under preview */
+#contextContainer {
+    background-color: rgba(0, 0, 0, 0.40);
+    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+    border-radius: 8px !important;
+    margin: 2px 4px !important;
+}
+
+#contextContainer QLabel {
+    color: #FFFFFF !important;
+}
+
+#previewXContainer {
+    background-color: rgba(0, 0, 0, 0.40);
+    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+    border-radius: 8px !important;
+    margin: 2px 4px !important;
+}
+
+#previewXContainer QLabel {
+    color: #FFFFFF !important;
+}
+
+#previewXScrollBar,
+#previewYScrollBar {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+#previewScalingMode {
+    background: rgba(255, 255, 255, 0.05) !important;
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-radius: 6px !important;
+    color: #FFFFFF !important;
+}
+
+/* Style Preview Settings buttons to be modern, translucent capsules with zero smooshing */
+#contextContainer QPushButton {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-radius: 6px !important;
+    color: #FFFFFF !important;
+    padding: 4px 16px !important;
+    min-height: 24px !important;
+    font-size: 11px !important;
+    font-weight: 500 !important;
+}
+
+#contextContainer QPushButton:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+#contextContainer QPushButton:pressed {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Transparentize lists and trees */
+SceneTree,
+SourceTree {
+    background-color: transparent !important;
+    background: transparent !important;
+    border: none !important;
+    color: #FFFFFF !important;
+}
+
+SceneTree::item:hover,
+SourceTree::item:hover,
+QTreeView::item:hover,
+QListView::item:hover,
+SceneTree::item:selected,
+SourceTree::item:selected,
+QTreeView::item:selected,
+QListView::item:selected {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+SceneTree::item {
+    background-color: rgba(0, 0, 0, 0.05) !important;
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    padding: 4px 12px !important;
+    margin-bottom: 4px !important;
+    outline: none !important;
+}
+
+SourceTree::item {
+    border: 1px solid transparent !important;
+    outline: none !important;
+}
+
+SceneTree::item:selected,
+.list-grid SceneTree::item:selected,
+.list-grid SceneTree::item:checked,
+SourceTree::item:selected {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border: 1px solid transparent !important;
+    color: #FFFFFF !important;
+    outline: none !important;
+}
+
+SceneTree::item:hover,
+.list-grid SceneTree::item:hover,
+SourceTree::item:hover {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid transparent !important;
+    color: #FFFFFF !important;
+    outline: none !important;
+}
+
+SceneTree::item:selected:hover,
+.list-grid SceneTree::item:selected:hover,
+SourceTree::item:selected:hover {
+    background-color: rgba(255, 255, 255, 0.16) !important;
+    border: 1px solid transparent !important;
+    color: #FFFFFF !important;
+    outline: none !important;
+}
+
+SourceTreeItem {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+    border: 1px solid transparent !important;
+    border-radius: var(--border_radius) !important;
+    color: #FFFFFF !important;
+}
+
+SourceTreeItem:hover {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border: 1px solid transparent !important;
+}
+
+SourceTreeItem[state-active="true"] {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border: 1px solid transparent !important;
+}
+
+SourceTreeItem[state-active="true"]:hover {
+    background-color: rgba(255, 255, 255, 0.16) !important;
+    border: 1px solid transparent !important;
+}
+
+/* Modernize list toolbar buttons inside the card dock area, insetting them away from rounded corners */
+OBSDock QToolBar {
+    background: transparent !important;
+    border: none !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.20) !important;
+    spacing: 2px !important;
+    padding: 4px 8px !important;
+    margin-bottom: 6px !important;
+    margin-left: 4px !important;
+    margin-right: 4px !important;
+    border-bottom-left-radius: 10px !important;
+    border-bottom-right-radius: 10px !important;
+}
+
+OBSDock QToolBar QToolButton {
+    background: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 6px !important;
+    margin: 2px 1px !important;
+    padding: 4px !important;
+    min-width: 22px !important;
+    min-height: 22px !important;
+    max-width: 22px !important;
+    max-height: 22px !important;
+}
+
+OBSDock QToolBar QToolButton:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+OBSDock QToolBar QToolButton:pressed {
+    background: rgba(255, 255, 255, 0.18) !important;
+}
+
+OBSDock QToolBar QToolButton:disabled {
+    background: rgba(255, 255, 255, 0.02) !important;
+    border-color: rgba(255, 255, 255, 0.05) !important;
+    opacity: 0.35 !important;
+}
+
+/* Prevent hover states from turning opaque */
+QPushButton:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+VolumeName:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+ModernCard,
+ModernCard[elevation="0"],
+ModernCard[elevation="1"],
+ModernCard[elevation="2"],
+ModernCard[elevation="3"] {
+    background: transparent !important;
+    background-color: transparent !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+ModernCard[hoverable="true"]:hover {
+    background: rgba(255, 255, 255, 0.05) !important;
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    border-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+/* Transparentize Audio Mixer elements */
+#stackedMixerArea {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+#stackedMixerArea QScrollArea,
+#vMixerScrollArea,
+#hMixerScrollArea {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+#vMixerScrollArea > QWidget > QWidget,
+#hMixerScrollArea > QWidget > QWidget {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+VolumeControl,
+VolumeMeter {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+VolumeControl QLabel {
+    color: #FFFFFF !important;
+}
+
+#vVolumeWidgets VolumeControl {
+    border: none !important;
+}
+
+#hVolumeWidgets VolumeControl {
+    border: none !important;
+}
+
+/* Glassy Volume Slider Groove, Handle, and Levels */
+VolumeControl QSlider::groove:horizontal {
+    background: rgba(255, 255, 255, 0.15) !important;
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    border: none !important;
+    border-radius: 2px !important;
+    height: 4px !important;
+}
+
+VolumeControl QSlider::groove:vertical {
+    background: rgba(255, 255, 255, 0.15) !important;
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    border: none !important;
+    border-radius: 2px !important;
+    width: 4px !important;
+}
+
+VolumeControl QSlider::sub-page:horizontal {
+    background: #00b2ff !important;
+    background-color: #00b2ff !important;
+    border-radius: 2px !important;
+}
+
+VolumeControl QSlider::add-page:vertical {
+    background: #00b2ff !important;
+    background-color: #00b2ff !important;
+    border-radius: 2px !important;
+}
+
+VolumeControl QSlider::handle:horizontal {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid rgba(0, 0, 0, 0.20) !important;
+    border-radius: 6px !important;
+    height: 12px !important;
+    width: 12px !important;
+    margin: -4px 0 !important;
+}
+
+VolumeControl QSlider::handle:vertical {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    border: 1px solid rgba(0, 0, 0, 0.20) !important;
+    border-radius: 6px !important;
+    width: 12px !important;
+    height: 12px !important;
+    margin: 0 -4px !important;
+}
+
+VolumeControl QSlider::handle:hover {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    border: 1.5px solid #00b2ff !important;
+}
+
+VolumeControl QSlider::handle:pressed {
+    background: #00b2ff !important;
+    background-color: #00b2ff !important;
+    border: 1.5px solid #FFFFFF !important;
+}
+
+VolumeControl #volLabel {
+    color: rgba(255, 255, 255, 0.85) !important;
+}
+
+VolumeMeter {
+    qproperty-backgroundNominalColor: rgba(46, 204, 113, 0.15) !important;
+    qproperty-backgroundWarningColor: rgba(241, 196, 15, 0.15) !important;
+    qproperty-backgroundErrorColor: rgba(231, 76, 60, 0.20) !important;
+    qproperty-foregroundNominalColor: #2ecc71 !important;
+    qproperty-foregroundWarningColor: #f1c40f !important;
+    qproperty-foregroundErrorColor: #e74c3c !important;
+    qproperty-magnitudeColor: rgba(255, 255, 255, 0.85) !important;
+    qproperty-majorTickColor: rgba(255, 255, 255, 0.35) !important;
+    qproperty-minorTickColor: rgba(255, 255, 255, 0.15) !important;
+
+    qproperty-backgroundNominalColorDisabled: rgba(0, 0, 0, 0.15) !important;
+    qproperty-backgroundWarningColorDisabled: rgba(0, 0, 0, 0.15) !important;
+    qproperty-backgroundErrorColorDisabled: rgba(0, 0, 0, 0.15) !important;
+    qproperty-foregroundNominalColorDisabled: rgba(255, 255, 255, 0.25) !important;
+    qproperty-foregroundWarningColorDisabled: rgba(255, 255, 255, 0.25) !important;
+    qproperty-foregroundErrorColorDisabled: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* Glassy Category Badges (Global, Active, Pinned, Hidden) */
+VolumeControl .mixer-category {
+    font-weight: bold !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-radius: 6px !important;
+    color: #FFFFFF !important;
+    padding: 2px 8px !important;
+}
+
+VolumeControl.volume-pinned .mixer-category {
+    background: rgba(71, 140, 220, 0.25) !important;
+    background-color: rgba(71, 140, 220, 0.25) !important;
+    border-color: rgba(71, 140, 220, 0.50) !important;
+    color: #FFFFFF !important;
+}
+
+VolumeControl.volume-hidden .mixer-category {
+    background: rgba(155, 89, 182, 0.25) !important;
+    background-color: rgba(155, 89, 182, 0.25) !important;
+    border-color: rgba(155, 89, 182, 0.50) !important;
+    color: #FFFFFF !important;
+}
+
+VolumeControl.volume-unassigned .mixer-category {
+    background: rgba(241, 196, 15, 0.20) !important;
+    background-color: rgba(241, 196, 15, 0.20) !important;
+    border-color: rgba(241, 196, 15, 0.40) !important;
+    color: #FFFFFF !important;
+}
+
+VolumeControl.volume-inactive .mixer-category {
+    background: rgba(255, 255, 255, 0.04) !important;
+    background-color: rgba(255, 255, 255, 0.04) !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    color: rgba(255, 255, 255, 0.5) !important;
+}
+
+VolumeControl.volume-preview .mixer-category {
+    background: rgba(46, 204, 113, 0.25) !important;
+    background-color: rgba(46, 204, 113, 0.25) !important;
+    border-color: rgba(46, 204, 113, 0.50) !important;
+    color: #FFFFFF !important;
+}
+
+/* Audio Mixer Bottom Toolbar Buttons */
+#stackedMixerArea + QToolBar QPushButton,
+VolumeControl + QToolBar QPushButton,
+QToolBar QPushButton {
+    background: rgba(255, 255, 255, 0.05) !important;
+    background-color: rgba(255, 255, 255, 0.05) !important;
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+    border-radius: 6px !important;
+    color: #FFFFFF !important;
+    padding: 4px 10px !important;
+}
+
+QToolBar QPushButton.text-muted,
+QToolBar QPushButton:disabled {
+    color: rgba(255, 255, 255, 0.40) !important;
+}
+
+QToolBar QPushButton:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+
+QToolBar QPushButton:pressed {
+    background: rgba(255, 255, 255, 0.18) !important;
+    background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Clean, minimal scrollbars for the transparency aesthetic */
+QScrollBar,
+OBSDock QScrollBar,
+OBSDock QScrollBar:horizontal,
+OBSDock QScrollBar:vertical,
+OBSBasicSettings QScrollBar:vertical,
+OBSBasicSettings QScrollBar:horizontal {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0px !important;
+}
+
+QScrollBar:vertical {
+    width: 6px !important;
+    border: none !important;
+    border-left: none !important;
+}
+
+QScrollBar:horizontal {
+    height: 6px !important;
+    border: none !important;
+    border-top: none !important;
+}
+
+QScrollBar::handle {
+    background: rgba(255, 255, 255, 0.15) !important;
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    border: none !important;
+    border-radius: 3px !important;
+    margin: 0px !important;
+}
+
+QScrollBar::handle:hover {
+    background: rgba(255, 255, 255, 0.30) !important;
+    background-color: rgba(255, 255, 255, 0.30) !important;
+}
+
+QScrollBar::handle:pressed {
+    background: rgba(255, 255, 255, 0.45) !important;
+    background-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+QScrollBar::groove,
+QScrollBar::groove:vertical,
+QScrollBar::groove:horizontal {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+QScrollBar::add-page,
+QScrollBar::sub-page,
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical,
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    color: transparent !important;
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line,
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical,
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal,
+QScrollBar::up-arrow,
+QScrollBar::down-arrow,
+QScrollBar::left-arrow,
+QScrollBar::right-arrow,
+QScrollBar::up-arrow:vertical,
+QScrollBar::down-arrow:vertical,
+QScrollBar::left-arrow:horizontal,
+QScrollBar::right-arrow:horizontal {
+    background: none !important;
+    border: none !important;
+    width: 0px !important;
+    height: 0px !important;
+}
+
+QAbstractScrollArea::corner,
+QScrollArea::corner,
+QMainWindow::corner,
+::corner,
+OBSDock QListWidget::corner {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+}
+
+/* Stats dock inner transparency */
+ModernDock OBSBasicStats {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    color: #FFFFFF !important;
+}
+
+ModernDock OBSBasicStats QLabel {
+    color: #FFFFFF !important;
+}
+
+/* Clean vertical & horizontal separators between docked area window slots (modern transparent gutters) */
+QMainWindow::separator:horizontal {
+    height: 6px !important;
+    background: transparent !important;
+    border: none !important;
+    margin: 0px !important;
+}
+
+QMainWindow::separator:vertical {
+    width: 6px !important;
+    background: transparent !important;
+    border: none !important;
+    margin: 0px !important;
+}
+
+QMainWindow::separator:hover {
+    background: transparent !important;
+}
+
+QMenu::separator {
+    background: rgba(255, 255, 255, 0.15) !important;
+    height: 1px !important;
+    margin: 4px 8px !important;
+}
+
+QToolBar::separator {
+    background: rgba(255, 255, 255, 0.15) !important;
+    width: 1px !important;
+    margin: 4px 6px !important;
+}
+
+OBSDock QToolBar::separator {
+    background: rgba(255, 255, 255, 0.15) !important;
+    width: 1px !important;
+    min-height: 22px !important;
+    max-height: 22px !important;
+    margin: 0px 6px !important;
+}
+
+/* Style custom separator lines (Line widgets) to be 20% white opacity */
+Line,
+QFrame[frameShape="4"], /* HLine */
+QFrame[frameShape="5"], /* VLine */
+QFrame[frameShape="HLine"],
+QFrame[frameShape="VLine"] {
+    background: rgba(255, 255, 255, 0.20) !important;
+    background-color: rgba(255, 255, 255, 0.20) !important;
+    color: rgba(255, 255, 255, 0.20) !important;
+    border: none !important;
+    height: 1px !important;
+    max-height: 1px !important;
+}
+
+QFrame[frameShape="5"], /* VLine */
+QFrame[frameShape="VLine"] {
+    width: 1px !important;
+    height: auto !important;
+}
+
+/* Scrollbar, track, and layout corner border overrides are defined in the main scrollbar block above */
+
+/* Make Controls dock icons white */
+#OBSControlsBar #streamButton,
+#OBSControlsBar #streamButton[state-active="true"] {
+    qproperty-icon: url(theme:Dark/streaming-inactive.svg) !important;
+}
+#OBSControlsBar #recordButton,
+#OBSControlsBar #recordButton[state-active="true"] {
+    qproperty-icon: url(theme:Dark/recording-inactive.svg) !important;
+}
+#OBSControlsBar #pauseRecordButton,
+#OBSControlsBar #pauseRecordButton[state-active="true"] {
+    qproperty-icon: url(theme:Dark/recording-pause-inactive.svg) !important;
+}
+#OBSControlsBar #virtualCamButton,
+#OBSControlsBar #virtualCamButton[state-active="true"] {
+    qproperty-icon: url(theme:Dark/sources/camera.svg) !important;
+}
+#OBSControlsBar #modeSwitch,
+#OBSControlsBar #modeSwitch[state-active="true"] {
+    qproperty-icon: url(theme:Dark/layout-horizontal.svg) !important;
+}
+#OBSControlsBar #settingsButton,
+#OBSControlsBar #settingsButton[state-active="true"] {
+    qproperty-icon: url(theme:Dark/cogs.svg) !important;
+}
+
+/* Active Highlight States with Lighter Translucent Tints */
+#OBSControlsBar QPushButton[state-active="true"]#streamButton,
+#OBSControlsBar ModernButton[state-active="true"]#streamButton {
+    background: rgba(71, 140, 220, 0.35) !important;
+    background-color: rgba(71, 140, 220, 0.35) !important;
+    border-color: rgba(71, 140, 220, 0.60) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#streamButton:hover,
+#OBSControlsBar ModernButton[state-active="true"]#streamButton:hover {
+    background: rgba(71, 140, 220, 0.50) !important;
+    background-color: rgba(71, 140, 220, 0.50) !important;
+    border-color: rgba(71, 140, 220, 0.70) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#recordButton,
+#OBSControlsBar ModernButton[state-active="true"]#recordButton {
+    background: rgba(232, 94, 117, 0.35) !important;
+    background-color: rgba(232, 94, 117, 0.35) !important;
+    border-color: rgba(232, 94, 117, 0.60) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#recordButton:hover,
+#OBSControlsBar ModernButton[state-active="true"]#recordButton:hover {
+    background: rgba(232, 94, 117, 0.50) !important;
+    background-color: rgba(232, 94, 117, 0.50) !important;
+    border-color: rgba(232, 94, 117, 0.70) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#replayBufferButton,
+#OBSControlsBar ModernButton[state-active="true"]#replayBufferButton {
+    background: rgba(234, 188, 72, 0.35) !important;
+    background-color: rgba(234, 188, 72, 0.35) !important;
+    border-color: rgba(234, 188, 72, 0.60) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#replayBufferButton:hover,
+#OBSControlsBar ModernButton[state-active="true"]#replayBufferButton:hover {
+    background: rgba(234, 188, 72, 0.50) !important;
+    background-color: rgba(234, 188, 72, 0.50) !important;
+    border-color: rgba(234, 188, 72, 0.70) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#modeSwitch,
+#OBSControlsBar ModernButton[state-active="true"]#modeSwitch {
+    background: rgba(71, 140, 220, 0.35) !important;
+    background-color: rgba(71, 140, 220, 0.35) !important;
+    border-color: rgba(71, 140, 220, 0.60) !important;
+}
+
+#OBSControlsBar QPushButton[state-active="true"]#modeSwitch:hover,
+#OBSControlsBar ModernButton[state-active="true"]#modeSwitch:hover {
+    background: rgba(71, 140, 220, 0.50) !important;
+    background-color: rgba(71, 140, 220, 0.50) !important;
+    border-color: rgba(71, 140, 220, 0.70) !important;
+}
+
+/* Translucent styling for hidden source tree items (instead of muddy dark grey) */
+SourceTreeItem OBSSourceLabel:disabled,
+SourceTreeItem QLabel:disabled {
+    color: rgba(255, 255, 255, 0.60) !important;
+    opacity: 0.60 !important;
+}
+
+/* White & Translucent indicators for lock and eye check boxes when unchecked */
+.indicator-lock::indicator:unchecked,
+.indicator-lock::indicator:unchecked:hover {
+    image: url(theme:Dark/unlocked.svg) !important;
+}
+
+.indicator-visibility::indicator:unchecked,
+.indicator-visibility::indicator:unchecked:hover {
+    image: url(theme:Dark/invisible.svg) !important;
+}
+
+/* Hide indicators by default when not hovered */
+SourceTreeItem #visibilityCheckbox::indicator:checked,
+SourceTreeItem #visibilityCheckbox::indicator:unchecked,
+SourceTreeItem #lockCheckbox::indicator:checked,
+SourceTreeItem #lockCheckbox::indicator:unchecked {
+    image: none !important;
+}
+
+/* Restore and show eye/lock indicators on hover of the row */
+SourceTreeItem:hover #visibilityCheckbox::indicator:checked {
+    image: url(theme:Dark/visible.svg) !important;
+}
+
+SourceTreeItem:hover #visibilityCheckbox::indicator:unchecked {
+    image: url(theme:Dark/invisible.svg) !important;
+}
+
+SourceTreeItem:hover #lockCheckbox::indicator:checked {
+    image: url(theme:Dark/locked.svg) !important;
+}
+
+SourceTreeItem:hover #lockCheckbox::indicator:unchecked {
+    image: url(theme:Dark/unlocked.svg) !important;
+}
+
+/* When hovered, if the item itself is hidden (source-visible="false"), load the translucent white indicators to match the title */
+SourceTreeItem:hover #visibilityCheckbox[source-visible="false"]::indicator:checked {
+    image: url(theme:Dark/visible_disabled.svg) !important;
+}
+
+SourceTreeItem:hover #visibilityCheckbox[source-visible="false"]::indicator:unchecked {
+    image: url(theme:Dark/invisible_disabled.svg) !important;
+}
+
+SourceTreeItem:hover #lockCheckbox[source-visible="false"]::indicator:checked {
+    image: url(theme:Dark/locked_disabled.svg) !important;
+}
+
+SourceTreeItem:hover #lockCheckbox[source-visible="false"]::indicator:unchecked {
+    image: url(theme:Dark/unlocked_disabled.svg) !important;
+}
+
+/* Mute Button Checked State: Low opacity pastel red tint background and pastel red icon */
+.btn-mute.checked {
+    color: #ff6b6b !important;
+    background: rgba(255, 107, 107, 0.15) !important;
+    border: 1px solid rgba(255, 107, 107, 0.25) !important;
+    border-radius: 6px !important;
+}
+
+.btn-mute.checked:hover {
+    color: #ff8787 !important;
+    background: rgba(255, 107, 107, 0.25) !important;
+    border-color: rgba(255, 107, 107, 0.40) !important;
+}
+
+/* Active Audio Source (VolumeControl widgets that do NOT have the .volume-inactive class) */
+VolumeControl:not(.volume-inactive) {
+    background-color: rgba(46, 204, 113, 0.06) !important; /* Low opacity pastel green tint */
+    border: 1px solid rgba(46, 204, 113, 0.15) !important;
+    border-radius: 8px !important;
+}
+
+VolumeControl.volume-inactive {
+    background-color: transparent !important;
+    border: 1px solid transparent !important;
+}
+
+
+
+
+
+

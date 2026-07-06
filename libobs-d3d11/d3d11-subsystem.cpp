@@ -248,7 +248,9 @@ gs_swap_chain::gs_swap_chain(gs_device *device, const gs_init_data *data)
 	}
 
 	space = make_swap_desc(device, swapDesc, &initData, effect, flags);
+
 	HRESULT hr = device->factory->CreateSwapChain(device->device, &swapDesc, swap.Assign());
+
 	if (FAILED(hr)) {
 		throw HRError("Failed to create swap chain", hr);
 	}

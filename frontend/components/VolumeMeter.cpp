@@ -287,7 +287,7 @@ VolumeMeter::VolumeMeter(QWidget *parent, obs_source_t *source)
 	  weakSource(OBSGetWeakRef(source)),
 	  obsVolumeMeter(obs_volmeter_create(OBS_FADER_LOG))
 {
-	setAttribute(Qt::WA_OpaquePaintEvent, true);
+	setAttribute(Qt::WA_OpaquePaintEvent, false);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
 	setFocusPolicy(Qt::NoFocus);
 
@@ -676,7 +676,7 @@ void VolumeMeter::updateBackgroundCache(bool force)
 		return;
 	}
 
-	QColor backgroundColor = palette().color(QPalette::Window);
+	QColor backgroundColor = Qt::transparent;
 
 	backgroundCache = QPixmap(size() * devicePixelRatioF());
 	backgroundCache.setDevicePixelRatio(devicePixelRatioF());

@@ -48,6 +48,7 @@ extern volatile bool recording_paused;
 
 class ColorSelect;
 class OBSAbout;
+class OBSControlsBar;
 class OBSBasicAdvAudio;
 class OBSBasicFilters;
 class OBSBasicInteraction;
@@ -216,6 +217,8 @@ class OBSBasic : public OBSMainWindow {
 	friend struct BasicOutputHandler;
 	friend struct OBSStudioAPI;
 	friend class ScreenshotObj;
+	friend class OBSCustomTitleBar;
+	friend class OBSControlsBar;
 
 	enum class MoveDir { Up, Down, Left, Right };
 
@@ -292,6 +295,10 @@ public slots:
 	void UpdateEditMenu();
 	void applicationShutdown() noexcept;
 	void toggleMixerLayout();
+	void ToggleAcrylicBackdrop(bool enable);
+	void OpenTransparencySettings();
+	void UpdateDockOpacity(int opacityPercentage);
+	void UpdateAcrylicBackdrop();
 
 public:
 	/* `undo_s` needs to be declared after `ui` to prevent an uninitialized
@@ -450,6 +457,7 @@ private:
 	QList<QPointer<QDockWidget>> extraCustomDocks;
 
 	QPointer<OBSDock> controlsDock;
+	OBSControlsBar *controlsBar = nullptr;
 	QPointer<OBSDock> mixerDock;
 
 public:

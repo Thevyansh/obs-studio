@@ -28,6 +28,7 @@ SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tre
 {
 	setAttribute(Qt::WA_TranslucentBackground);
 	setMouseTracking(true);
+	setAttribute(Qt::WA_Hover, true);
 
 	obs_source_t *source = obs_sceneitem_get_source(sceneitem);
 	const char *name = obs_source_get_name(source);
@@ -44,7 +45,7 @@ SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tre
 		setStyleSheet("");
 		setProperty("bgColor", preset - 1);
 	} else {
-		setStyleSheet("background: none");
+		setStyleSheet("");
 	}
 
 	OBSBasic *main = OBSBasic::Get();
@@ -74,14 +75,18 @@ SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tre
 	}
 
 	vis = new QCheckBox();
+	vis->setObjectName("visibilityCheckbox");
 	vis->setProperty("class", "checkbox-icon indicator-visibility");
+	vis->setProperty("source-visible", sourceVisible);
 	vis->setChecked(sourceVisible);
 	vis->setAccessibleName(QTStr("Basic.Main.Sources.Visibility"));
 	vis->setAccessibleDescription(QTStr("Basic.Main.Sources.VisibilityDescription").arg(name));
 	vis->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 
 	lock = new QCheckBox();
+	lock->setObjectName("lockCheckbox");
 	lock->setProperty("class", "checkbox-icon indicator-lock");
+	lock->setProperty("source-visible", sourceVisible);
 	lock->setChecked(obs_sceneitem_locked(sceneitem));
 	lock->setAccessibleName(QTStr("Basic.Main.Sources.Lock"));
 	lock->setAccessibleDescription(QTStr("Basic.Main.Sources.LockDescription").arg(name));
@@ -475,6 +480,12 @@ void SourceTreeItem::VisibilityChanged(bool visible)
 	}
 	label->setEnabled(visible);
 	vis->setChecked(visible);
+	vis->setProperty("source-visible", visible);
+	lock->setProperty("source-visible", visible);
+	vis->style()->unpolish(vis);
+	vis->style()->polish(vis);
+	lock->style()->unpolish(lock);
+	lock->style()->polish(lock);
 }
 
 void SourceTreeItem::LockedChanged(bool locked)
