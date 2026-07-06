@@ -5,6 +5,8 @@
 #include <obs.hpp>
 
 class QPushButton;
+class QComboBox;
+class QFrame;
 class OBSBasicPreview;
 
 class SourceFocusPill : public QWidget {
@@ -29,6 +31,10 @@ private slots:
 	void OnCornersContextMenu(const QPoint &pos);
 	void OnFiltersClicked();
 	void OnPropertiesClicked();
+	void OnCropCancel();
+	void OnCropCommit();
+	void OnCropAspectChanged(int index);
+	void OnCropReset();
 
 private:
 	OBSBasicPreview *preview;
@@ -42,6 +48,14 @@ private:
 	QPushButton *cornersButton = nullptr;
 	QPushButton *filtersButton = nullptr;
 	QPushButton *propertiesButton = nullptr;
+
+	QFrame *sep1 = nullptr;
+	QFrame *sep2 = nullptr;
+
+	QPushButton *cropCancelButton = nullptr;
+	QPushButton *cropCommitButton = nullptr;
+	QComboBox *cropAspectComboBox = nullptr;
+	QPushButton *cropResetButton = nullptr;
 };
 
 class CornersSubPanel : public QWidget {

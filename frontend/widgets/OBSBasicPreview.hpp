@@ -136,7 +136,16 @@ private:
 	OBSDataAutoRelease wrapper = nullptr;
 	bool changed;
 
+	OBSDataAutoRelease cropModeStartTransform = nullptr;
+	OBSDataAutoRelease cropModeStartFilterSettings = nullptr;
+
 public:
+	int cropAspectIndex = 0;
+	void SetPersistentCropMode(bool enabled);
+	void CommitCrop();
+	void CancelCrop();
+	void ResetCropFilter();
+
 	OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags = Qt::WindowFlags());
 	~OBSBasicPreview();
 

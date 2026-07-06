@@ -4,6 +4,7 @@
 
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QComboBox>
 #include <QMenu>
 #include <QAction>
 #include <QIcon>
@@ -66,7 +67,7 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	layout->addWidget(visibilityButton);
 
 	// Vertical separator line
-	QFrame *sep1 = new QFrame(this);
+	sep1 = new QFrame(this);
 	sep1->setFrameShape(QFrame::VLine);
 	sep1->setFrameShadow(QFrame::Sunken);
 	sep1->setStyleSheet("color: rgba(255, 255, 255, 40); max-width: 1px; margin: 2px 0px;");
@@ -91,7 +92,7 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	layout->addWidget(cornersButton);
 
 	// Vertical separator line 2
-	QFrame *sep2 = new QFrame(this);
+	sep2 = new QFrame(this);
 	sep2->setFrameShape(QFrame::VLine);
 	sep2->setFrameShadow(QFrame::Sunken);
 	sep2->setStyleSheet("color: rgba(255, 255, 255, 40); max-width: 1px; margin: 2px 0px;");
@@ -107,6 +108,46 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	propertiesButton->setIcon(QIcon(":/res/images/cogs_white.svg"));
 	layout->addWidget(propertiesButton);
 
+	// Photoshop Crop Controls
+	cropCancelButton = new QPushButton(this);
+	cropCancelButton->setToolTip(QTStr("Cancel"));
+	cropCancelButton->setIcon(QIcon(":/res/images/close.svg"));
+	layout->addWidget(cropCancelButton);
+
+	cropCommitButton = new QPushButton(this);
+	cropCommitButton->setToolTip(QTStr("Commit"));
+	cropCommitButton->setText("✔");
+	cropCommitButton->setStyleSheet("font-weight: bold; font-size: 16px; color: #4CAF50;");
+	layout->addWidget(cropCommitButton);
+
+	cropAspectComboBox = new QComboBox(this);
+	cropAspectComboBox->setToolTip(QTStr("Aspect Ratio"));
+	cropAspectComboBox->addItems({QTStr("Free"), "1:1", "16:9", "4:3"});
+	cropAspectComboBox->setStyleSheet(
+		"QComboBox {"
+		"  background-color: rgba(255, 255, 255, 15);"
+		"  color: white;"
+		"  border: 1px solid rgba(255, 255, 255, 30);"
+		"  border-radius: 4px;"
+		"  padding: 2px 6px;"
+		"  min-width: 60px;"
+		"}"
+		"QComboBox::drop-down {"
+		"  border: none;"
+		"}"
+		"QComboBox QAbstractItemView {"
+		"  background-color: rgb(28, 28, 30);"
+		"  color: white;"
+		"  selection-background-color: rgba(255, 255, 255, 30);"
+		"}"
+	);
+	layout->addWidget(cropAspectComboBox);
+
+	cropResetButton = new QPushButton(this);
+	cropResetButton->setToolTip(QTStr("Reset"));
+	cropResetButton->setIcon(QIcon(":/res/images/refresh.svg"));
+	layout->addWidget(cropResetButton);
+
 	setLayout(layout);
 	adjustSize();
 
@@ -118,6 +159,11 @@ SourceFocusPill::SourceFocusPill(OBSBasicPreview *parent)
 	connect(cornersButton, &QPushButton::customContextMenuRequested, this, &SourceFocusPill::OnCornersContextMenu);
 	connect(filtersButton, &QPushButton::clicked, this, &SourceFocusPill::OnFiltersClicked);
 	connect(propertiesButton, &QPushButton::clicked, this, &SourceFocusPill::OnPropertiesClicked);
+
+	connect(cropCancelButton, &QPushButton::clicked, this, &SourceFocusPill::OnCropCancel);
+	connect(cropCommitButton, &QPushButton::clicked, this, &SourceFocusPill::OnCropCommit);
+	connect(cropAspectComboBox, qOverload<int>(&QComboBox::currentIndexChanged), this, &SourceFocusPill::OnCropAspectChanged);
+	connect(cropResetButton, &QPushButton::clicked, this, &SourceFocusPill::OnCropReset);
 }
 
 SourceFocusPill::~SourceFocusPill() {}
@@ -158,9 +204,32 @@ void SourceFocusPill::UpdateState(obs_sceneitem_t *item)
 	// Synchronize corners button state with persistentCornersMode
 	cornersButton->setChecked(preview->persistentCornersMode);
 
+	bool cropMode = preview->persistentCropMode;
+
+	lockButton->setVisible(!cropMode);
+	visibilityButton->setVisible(!cropMode);
+	cropButton->setVisible(!cropMode);
+	rotateButton->setVisible(!cropMode);
+	cornersButton->setVisible(!cropMode);
+	filtersButton->setVisible(!cropMode);
+	propertiesButton->setVisible(!cropMode);
+	if (sep1) sep1->setVisible(!cropMode);
+	if (sep2) sep2->setVisible(!cropMode);
+
+	cropCancelButton->setVisible(cropMode);
+	cropCommitButton->setVisible(cropMode);
+	cropAspectComboBox->setVisible(cropMode);
+	cropResetButton->setVisible(cropMode);
+
+	if (cropMode) {
+		cropAspectComboBox->setCurrentIndex(preview->cropAspectIndex);
+	}
+
+	adjustSize();
+
 	if (subPanel) {
 		subPanel->UpdateState(item);
-		if (preview->persistentCornersMode && isVisible && !isLocked) {
+		if (preview->persistentCornersMode && isVisible && !isLocked && !cropMode) {
 			subPanel->UpdatePosition();
 			subPanel->show();
 		} else {
@@ -231,34 +300,27 @@ void SourceFocusPill::OnCropToggled()
 {
 	if (!currentItem) return;
 
-	preview->persistentCropMode = cropButton->isChecked();
-	
-	// Migrates scene-item crop if it exists when turning crop mode ON
-	if (preview->persistentCropMode) {
-		obs_source_t *source = obs_sceneitem_get_source(currentItem);
-		if (source) {
-			obs_sceneitem_crop scene_crop;
-			obs_sceneitem_get_crop(currentItem, &scene_crop);
-			if (scene_crop.left > 0 || scene_crop.top > 0 || scene_crop.right > 0 || scene_crop.bottom > 0) {
-				obs_source_t *filter = preview->GetCropFilter(source);
-				if (filter) {
-					obs_data_t *settings = obs_source_get_settings(filter);
-					obs_data_set_int(settings, "left", obs_data_get_int(settings, "left") + scene_crop.left);
-					obs_data_set_int(settings, "top", obs_data_get_int(settings, "top") + scene_crop.top);
-					obs_data_set_int(settings, "right", obs_data_get_int(settings, "right") + scene_crop.right);
-					obs_data_set_int(settings, "bottom", obs_data_get_int(settings, "bottom") + scene_crop.bottom);
-					obs_data_set_bool(settings, "relative", true);
-					obs_source_update(filter, settings);
-					obs_data_release(settings);
-				}
-				obs_sceneitem_crop zero_crop = {0, 0, 0, 0};
-				obs_sceneitem_set_crop(currentItem, &zero_crop);
-			}
-		}
-	}
+	preview->SetPersistentCropMode(cropButton->isChecked());
+}
 
-	// Force preview redraw to switch to green borders/handles
-	preview->update();
+void SourceFocusPill::OnCropCancel()
+{
+	preview->CancelCrop();
+}
+
+void SourceFocusPill::OnCropCommit()
+{
+	preview->CommitCrop();
+}
+
+void SourceFocusPill::OnCropAspectChanged(int index)
+{
+	preview->cropAspectIndex = index;
+}
+
+void SourceFocusPill::OnCropReset()
+{
+	preview->ResetCropFilter();
 }
 
 void SourceFocusPill::OnRotateClicked()
