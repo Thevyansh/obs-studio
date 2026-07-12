@@ -383,6 +383,10 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 	if (!config_has_user_value(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop")) {
 		config_set_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop", true);
 	}
+	if (ui->menubar) {
+		ui->menubar->setParent(this);
+		ui->menubar->hide();
+	}
 	customTitleBar = new OBSCustomTitleBar(this);
 	setMenuWidget(customTitleBar);
 	UpdateAcrylicBackdrop();
