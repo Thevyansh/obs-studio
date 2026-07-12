@@ -10,6 +10,7 @@ MODULE_EXPORT const char *obs_module_description(void)
 extern struct obs_source_info mask_filter;
 extern struct obs_source_info mask_filter_v2;
 extern struct obs_source_info crop_filter;
+extern struct obs_source_info better_crop_filter;
 extern struct obs_source_info gain_filter;
 extern struct obs_source_info eq_filter;
 extern struct obs_source_info hdr_tonemap_filter;
@@ -46,6 +47,7 @@ bool obs_module_load(void)
 	obs_register_source(&mask_filter);
 	obs_register_source(&mask_filter_v2);
 	obs_register_source(&crop_filter);
+	obs_register_source(&better_crop_filter);
 	obs_register_source(&gain_filter);
 	obs_register_source(&eq_filter);
 	obs_register_source(&hdr_tonemap_filter);

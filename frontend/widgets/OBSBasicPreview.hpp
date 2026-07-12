@@ -37,6 +37,8 @@ enum class ItemHandle : uint32_t {
 	CornerRadiusBottomRight = 103
 };
 
+class OBSBetterSourceToolbar;
+
 class OBSBasicPreview : public OBSQTDisplay {
 	Q_OBJECT
 
@@ -85,6 +87,7 @@ private:
 	float groupRot = 0.0f;
 	bool updatingXScrollBar = false;
 	bool updatingYScrollBar = false;
+	OBSBetterSourceToolbar *sourceToolbar = nullptr;
 
 	SourceFocusPill *focusPill = nullptr;
 
@@ -153,6 +156,8 @@ public:
 
 	static OBSBasicPreview *Get();
 
+	void UpdateToolbarPosition();
+
 	virtual void keyPressEvent(QKeyEvent *event) override;
 	virtual void keyReleaseEvent(QKeyEvent *event) override;
 	virtual bool eventFilter(QObject *obj, QEvent *event) override;
@@ -164,6 +169,7 @@ public:
 	virtual void mouseMoveEvent(QMouseEvent *event) override;
 	static obs_source_t *GetCornersFilter(obs_source_t *source);
 	virtual void leaveEvent(QEvent *event) override;
+	virtual void resizeEvent(QResizeEvent *event) override;
 
 	void DrawOverflow();
 	void DrawSceneEditing();

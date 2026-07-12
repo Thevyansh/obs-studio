@@ -13,6 +13,7 @@ target_sources(
     color-key-filter.c
     compressor-filter.c
     crop-filter.c
+    better-crop-filter.c
     eq-filter.c
     expander-filter.c
     gain-filter.c

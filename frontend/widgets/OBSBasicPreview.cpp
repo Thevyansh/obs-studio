@@ -1,11 +1,11 @@
 #include "OBSBasicPreview.hpp"
-#include "SourceFocusPill.hpp"
 
 #include <algorithm>
 
 static vec2 GetItemSize(obs_sceneitem_t *item);
 #include <utility/display-helpers.hpp>
 #include <widgets/OBSBasic.hpp>
+#include "dialogs/OBSBetterCrop.hpp"
 
 #include "moc_OBSBasicPreview.cpp"
 
@@ -19,7 +19,7 @@ OBSBasicPreview::OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags) : OBSQT
 {
 	ResetScrollingOffset();
 	setMouseTracking(true);
-	focusPill = new SourceFocusPill(this);
+	sourceToolbar = new OBSBetterSourceToolbar(this);
 	persistentCornersMode = false;
 }
 
@@ -1970,6 +1970,7 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 		uint32_t stretchFlags = (uint32_t)stretchHandle;
 		UpdateCursor(stretchFlags);
 	}
+	UpdateToolbarPosition();
 }
 
 void OBSBasicPreview::leaveEvent(QEvent *)
@@ -1978,6 +1979,73 @@ void OBSBasicPreview::leaveEvent(QEvent *)
 	if (!selectionBox) {
 		hoveredPreviewItems.clear();
 	}
+}
+
+void OBSBasicPreview::resizeEvent(QResizeEvent *event)
+{
+	OBSQTDisplay::resizeEvent(event);
+	UpdateToolbarPosition();
+}
+
+static bool FindSelectedSceneItem(obs_scene_t *, obs_sceneitem_t *item, void *param)
+{
+	obs_sceneitem_t **found = (obs_sceneitem_t **)param;
+	if (obs_sceneitem_selected(item)) {
+		*found = item;
+		return false;
+	}
+	if (obs_sceneitem_is_group(item)) {
+		obs_sceneitem_group_enum_items(item, FindSelectedSceneItem, param);
+		if (*found)
+			return false;
+	}
+	return true;
+}
+
+void OBSBasicPreview::UpdateToolbarPosition()
+{
+	if (!sourceToolbar)
+		return;
+
+	obs_sceneitem_t *item = nullptr;
+	obs_source_t *source = obs_frontend_get_current_scene();
+	if (source) {
+		obs_scene_t *scene = obs_scene_from_source(source);
+		if (scene) {
+			obs_scene_enum_items(scene, FindSelectedSceneItem, &item);
+		}
+		obs_source_release(source);
+	}
+
+	if (!item) {
+		sourceToolbar->hide();
+		return;
+	}
+
+	OBSBasic *main = OBSBasic::Get();
+	matrix4 boxTransform;
+	obs_sceneitem_get_box_transform(item, &boxTransform);
+
+	vec3 tl = GetTransformedPos(0.0f, 0.0f, boxTransform);
+	vec3 tr = GetTransformedPos(1.0f, 0.0f, boxTransform);
+	vec3 mid;
+	vec3_add(&mid, &tl, &tr);
+	vec3_mulf(&mid, &mid, 0.5f);
+
+	float pixelRatio = main->GetDevicePixelRatio();
+	float localX = (mid.x * main->previewScale) / pixelRatio + (main->previewX / pixelRatio);
+	float localY = (mid.y * main->previewScale) / pixelRatio + (main->previewY / pixelRatio);
+
+	int toolbarWidth = sourceToolbar->width();
+	int toolbarHeight = sourceToolbar->height();
+
+	int x = int(localX) - (toolbarWidth / 2);
+	int y = int(localY) - toolbarHeight - 12;
+
+	x = std::clamp(x, 10, width() - toolbarWidth - 10);
+	y = std::clamp(y, 10, height() - toolbarHeight - 10);
+
+	sourceToolbar->move(x, y);
 }
 
 static void DrawLine(float x1, float y1, float x2, float y2, float thickness, vec2 scale)

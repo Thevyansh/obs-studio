@@ -90,6 +90,22 @@
     <file>images/network-bad.svg</file>
     <file>images/network-disconnected.svg</file>
     <file>images/network-inactive.svg</file>
+    <file>images/crop_white.svg</file>
+    <file>images/rotate_white.svg</file>
+    <file>images/rounded_corners_white.svg</file>
+    <file>images/trash_white.svg</file>
+    <file>images/visible_white.svg</file>
+    <file>images/invisible_white.svg</file>
+    <file>images/locked_white.svg</file>
+    <file>images/unlocked_white.svg</file>
+    <file>images/filter_white.svg</file>
+    <file>images/cogs_white.svg</file>
+    <file>images/chevron_down_white.svg</file>
+    <file>images/transform_white.svg</file>
+    <file>images/reset_white.svg</file>
+    <file>images/dots_vert_white.svg</file>
+    <file>images/fit_white.svg</file>
+    <file>images/stretch_white.svg</file>
   </qresource>
   <qresource prefix="/settings">
     <file>images/settings/output.svg</file>

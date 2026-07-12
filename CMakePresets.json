@@ -172,6 +172,30 @@
       }
     },
     {
+      "name": "windows-ninja-x64",
+      "displayName": "Windows x64 (Ninja)",
+      "description": "Fast Windows build (x64) using Ninja and ccache",
+      "inherits": ["environmentVars"],
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "binaryDir": "${sourceDir}/build_ninja_x64",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_MAKE_PROGRAM": {"type": "FILEPATH", "value": "C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe"},
+        "CMAKE_VS_PLATFORM_NAME": {"type": "STRING", "value": "x64"},
+        "OBS_PARENT_ARCHITECTURE": {"type": "STRING", "value": "x64"},
+        "CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION": {"type": "STRING", "value": "10.0.26100.0"},
+        "GPU_PRIORITY_VAL": {"type": "STRING", "value": "$penv{GPU_PRIORITY_VAL}"},
+        "VIRTUALCAM_GUID": {"type": "STRING", "value": "A3FCE0F5-3493-419F-958A-ABA1250EC20B"},
+        "ENABLE_BROWSER": true,
+        "ENABLE_CCACHE": true
+      }
+    },
+    {
       "name": "windows-ci-x64",
       "displayName": "Windows x64 (CI)",
       "description": "CI Windows build (x64)",
@@ -221,6 +245,12 @@
       "displayName": "Windows 64-bit",
       "description": "Windows build for 64-bit (aka x64)",
       "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "windows-ninja-x64",
+      "configurePreset": "windows-ninja-x64",
+      "displayName": "Windows 64-bit (Ninja)",
+      "description": "Fast Windows build for 64-bit (aka x64) using Ninja"
     },
     {
       "name": "windows-arm64",

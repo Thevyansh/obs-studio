@@ -205,6 +205,7 @@ class OBSBasic : public OBSMainWindow {
 
 	friend class OBSAbout;
 	friend class OBSBasicPreview;
+	friend class OBSBetterSourceToolbar;
 	friend class OBSBasicStatusBar;
 	friend class OBSBasicSourceSelect;
 	friend class OBSBasicSettings;
