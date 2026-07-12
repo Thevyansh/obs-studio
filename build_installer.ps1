@@ -7,7 +7,7 @@ $installCommands = @()
 $uninstallCommands = @()
 
 # We group files by directory to use SetOutPath in NSIS
-$groups = $files | Group-Object { $_.DirectoryName.Replace($releaseDir, "") }
+$groups = $files | Group-Object { $_.DirectoryName.Substring($releaseDir.Length) }
 
 foreach ($group in $groups) {
     $relDir = $group.Name.TrimStart('\')
@@ -36,7 +36,7 @@ $uninstallCommands += "  Delete `"`$INSTDIR\uninstall.exe`""
 # Now we also want to remove empty folders (in reverse order of depth)
 $dirs = Get-ChildItem -Path $releaseDir -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending
 foreach ($dir in $dirs) {
-    $relDir = $dir.FullName.Replace($releaseDir, "").TrimStart('\')
+    $relDir = $dir.FullName.Substring($releaseDir.Length).TrimStart('\')
     $uninstallCommands += "  RMDir `"`$INSTDIR\$relDir`""
 }
 $uninstallCommands += "  RMDir `"`$INSTDIR`""
@@ -70,6 +70,19 @@ RequestExecutionLevel admin
 !insertmacro MUI_UNPAGE_FINISH
 
 !insertmacro MUI_LANGUAGE "English"
+
+Function .onInit
+  SetRegView 64
+  # Try to read default installation dir from 64-bit registry
+  ReadRegStr `$0 HKLM "Software\OBS Studio" "Install_Dir"
+  StrCmp `$0 "" no_reg
+    StrCpy `$INSTDIR `$0
+  no_reg:
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64
+FunctionEnd
 
 Section "OBS Studio Core" SecCore
   SetRegView 64
