@@ -271,6 +271,7 @@ void OBSBasic::UpdateContextBar(bool force)
 		ui->sourceFiltersButton->setText("");
 		ui->sourceInteractButton->setText("");
 	}
+	ui->preview->UpdateFocusPill();
 }
 
 void OBSBasic::ShowContextBar()

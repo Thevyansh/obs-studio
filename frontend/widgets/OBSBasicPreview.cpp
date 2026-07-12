@@ -1,5 +1,9 @@
 #include "OBSBasicPreview.hpp"
+#include "SourceFocusPill.hpp"
 
+#include <algorithm>
+
+static vec2 GetItemSize(obs_sceneitem_t *item);
 #include <utility/display-helpers.hpp>
 #include <widgets/OBSBasic.hpp>
 
@@ -15,6 +19,8 @@ OBSBasicPreview::OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags) : OBSQT
 {
 	ResetScrollingOffset();
 	setMouseTracking(true);
+	focusPill = new SourceFocusPill(this);
+	persistentCornersMode = false;
 }
 
 OBSBasicPreview::~OBSBasicPreview()
@@ -46,6 +52,11 @@ void OBSBasicPreview::Init()
 	stripedLineEffect = gs_effect_create_from_file(effect_path.c_str(), nullptr);
 	solidEffect = obs_get_base_effect(OBS_EFFECT_SOLID);
 	obs_leave_graphics();
+
+	QWidget *topLevel = this->window();
+	if (topLevel) {
+		topLevel->installEventFilter(this);
+	}
 }
 
 vec2 OBSBasicPreview::GetMouseEventPos(QMouseEvent *event)
@@ -302,6 +313,7 @@ bool OBSBasicPreview::SelectedAtPos(const vec2 &pos)
 }
 
 struct HandleFindData {
+	OBSBasicPreview *preview;
 	const vec2 &pos;
 	const float radius;
 	matrix4 parent_xform;
@@ -319,13 +331,15 @@ struct HandleFindData {
 	HandleFindData &operator=(const HandleFindData &) = delete;
 	HandleFindData &operator=(HandleFindData &&) = delete;
 
-	inline HandleFindData(const vec2 &pos_, float scale) : pos(pos_), radius(HANDLE_SEL_RADIUS / scale)
+	inline HandleFindData(OBSBasicPreview *preview_, const vec2 &pos_, float scale)
+		: preview(preview_), pos(pos_), radius(HANDLE_SEL_RADIUS / scale)
 	{
 		matrix4_identity(&parent_xform);
 	}
 
 	inline HandleFindData(const HandleFindData &hfd, obs_sceneitem_t *parent)
-		: pos(hfd.pos),
+		: preview(hfd.preview),
+		  pos(hfd.pos),
 		  radius(hfd.radius),
 		  item(hfd.item),
 		  handle(hfd.handle),
@@ -388,6 +402,28 @@ static bool FindHandleAtPos(obs_scene_t * /* scene */, obs_sceneitem_t *item, vo
 	TestHandle(0.0f, 1.0f, ItemHandle::BottomLeft);
 	TestHandle(0.5f, 1.0f, ItemHandle::BottomCenter);
 	TestHandle(1.0f, 1.0f, ItemHandle::BottomRight);
+
+	obs_source_t *source = obs_sceneitem_get_source(item);
+	obs_source_t *cornersFilter = OBSBasicPreview::GetCornersFilter(source);
+	if (data.preview->persistentCornersMode && cornersFilter && obs_source_enabled(cornersFilter)) {
+		obs_data_t *settings = obs_source_get_settings(cornersFilter);
+		float radius = (float)obs_data_get_int(settings, "radius");
+		obs_data_release(settings);
+
+		vec2 size = GetItemSize(item);
+		if (size.x > 0.0f && size.y > 0.0f) {
+			float minOffset = std::min(20.0f, std::min(size.x, size.y) / 4.0f);
+			float visualRadius = std::max(radius, minOffset);
+
+			float nx = visualRadius / size.x;
+			float ny = visualRadius / size.y;
+
+			TestHandle(nx, ny, ItemHandle::CornerRadiusTopLeft);
+			TestHandle(1.0f - nx, ny, ItemHandle::CornerRadiusTopRight);
+			TestHandle(nx, 1.0f - ny, ItemHandle::CornerRadiusBottomLeft);
+			TestHandle(1.0f - nx, 1.0f - ny, ItemHandle::CornerRadiusBottomRight);
+		}
+	}
 
 	vec2 scale;
 	obs_sceneitem_get_scale(item, &scale);
@@ -462,7 +498,7 @@ void OBSBasicPreview::GetStretchHandleData(const vec2 &pos, bool ignoreGroup)
 	float scale = main->previewScale / main->GetDevicePixelRatio();
 	vec2 scaled_pos = pos;
 	vec2_divf(&scaled_pos, &scaled_pos, scale);
-	HandleFindData data(scaled_pos, scale);
+	HandleFindData data(this, scaled_pos, scale);
 	obs_scene_enum_items(scene, FindHandleAtPos, &data);
 
 	stretchItem = std::move(data.item);
@@ -492,7 +528,22 @@ void OBSBasicPreview::GetStretchHandleData(const vec2 &pos, bool ignoreGroup)
 		matrix4_translate3f(&screenToItem, &screenToItem, -itemUL.x, -itemUL.y, 0.0f);
 		matrix4_rotate_aa4f(&screenToItem, &screenToItem, 0.0f, 0.0f, 1.0f, RAD(-itemRot));
 
-		obs_sceneitem_get_crop(stretchItem, &startCrop);
+		if (persistentCropMode) {
+			obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+			obs_source_t *filter = GetCropFilter(source);
+			if (filter) {
+				obs_data_t *settings = obs_source_get_settings(filter);
+				startCrop.left = (int)obs_data_get_int(settings, "left");
+				startCrop.top = (int)obs_data_get_int(settings, "top");
+				startCrop.right = (int)obs_data_get_int(settings, "right");
+				startCrop.bottom = (int)obs_data_get_int(settings, "bottom");
+				obs_data_release(settings);
+			} else {
+				memset(&startCrop, 0, sizeof(startCrop));
+			}
+		} else {
+			obs_sceneitem_get_crop(stretchItem, &startCrop);
+		}
 		obs_sceneitem_get_pos(stretchItem, &startItemPos);
 
 		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
@@ -512,6 +563,18 @@ void OBSBasicPreview::GetStretchHandleData(const vec2 &pos, bool ignoreGroup)
 
 void OBSBasicPreview::keyPressEvent(QKeyEvent *event)
 {
+	if (persistentCropMode && !event->isAutoRepeat()) {
+		if (event->key() == Qt::Key_Escape) {
+			CancelCrop();
+			event->accept();
+			return;
+		} else if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+			CommitCrop();
+			event->accept();
+			return;
+		}
+	}
+
 	if (event->isAutoRepeat()) {
 		OBSQTDisplay::keyPressEvent(event);
 		return;
@@ -654,17 +717,55 @@ void OBSBasicPreview::mousePressEvent(QMouseEvent *event)
 	startPos.y = std::round(startPos.y);
 
 	mouseOverItems = SelectedAtPos(startPos);
+	if (mouseOverItems && !stretchItem) {
+		stretchItem = main->GetCurrentSceneItem();
+	}
 	vec2_zero(&lastMoveOffset);
 
 	mousePos = startPos;
 	wrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);
+
+	if (initialCropSettings) {
+		obs_data_release(initialCropSettings);
+		initialCropSettings = nullptr;
+	}
+	if (initialCornersSettings) {
+		obs_data_release(initialCornersSettings);
+		initialCornersSettings = nullptr;
+	}
+	if (stretchItem) {
+		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+		if (source) {
+			obs_source_t *cropFilter = GetCropFilter(source);
+			if (cropFilter) {
+				initialCropSettings = obs_source_get_settings(cropFilter);
+			}
+			obs_source_t *cornersFilter = GetCornersFilter(source);
+			if (cornersFilter) {
+				initialCornersSettings = obs_source_get_settings(cornersFilter);
+			}
+		}
+	}
+
 	changed = false;
+	UpdateFocusPill();
 }
 
 void OBSBasicPreview::UpdateCursor(uint32_t &flags)
 {
 	if (!stretchItem || obs_sceneitem_locked(stretchItem)) {
 		unsetCursor();
+		return;
+	}
+
+	if (stretchHandle == ItemHandle::CornerRadiusTopLeft ||
+	    stretchHandle == ItemHandle::CornerRadiusBottomRight) {
+		setCursor(Qt::SizeFDiagCursor);
+		return;
+	}
+	if (stretchHandle == ItemHandle::CornerRadiusTopRight ||
+	    stretchHandle == ItemHandle::CornerRadiusBottomLeft) {
+		setCursor(Qt::SizeBDiagCursor);
 		return;
 	}
 
@@ -772,6 +873,7 @@ void OBSBasicPreview::ProcessClick(const vec2 &pos)
 
 void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 {
+	obs_sceneitem_t *savedStretchItem = nullptr;
 	if (scrollMode) {
 		setCursor(Qt::OpenHandCursor);
 	}
@@ -816,10 +918,39 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 			}
 		}
 
-		if (stretchGroup) {
-			obs_sceneitem_defer_group_resize_end(stretchGroup);
+		if (persistentCropMode && stretchItem) {
+			obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+			if (source) {
+				obs_sceneitem_crop s_crop;
+				obs_sceneitem_get_crop(stretchItem, &s_crop);
+				if (s_crop.left > 0 || s_crop.right > 0 || s_crop.top > 0 || s_crop.bottom > 0) {
+					obs_source_t *cropFilter = GetCropFilter(source);
+					if (cropFilter) {
+						obs_data_t *settings = obs_source_get_settings(cropFilter);
+						int f_left = (int)obs_data_get_int(settings, "left");
+						int f_right = (int)obs_data_get_int(settings, "right");
+						int f_top = (int)obs_data_get_int(settings, "top");
+						int f_bottom = (int)obs_data_get_int(settings, "bottom");
+						obs_data_release(settings);
+
+						obs_data_t *newSettings = obs_data_create();
+						obs_data_set_int(newSettings, "left", f_left + s_crop.left);
+						obs_data_set_int(newSettings, "right", f_right + s_crop.right);
+						obs_data_set_int(newSettings, "top", f_top + s_crop.top);
+						obs_data_set_int(newSettings, "bottom", f_bottom + s_crop.bottom);
+						obs_data_set_bool(newSettings, "relative", true);
+						obs_source_update(cropFilter, newSettings);
+						obs_data_release(newSettings);
+
+						// Reset scene item crop (position already compensated by CropItem)
+						obs_sceneitem_crop zero_crop = {0, 0, 0, 0};
+						obs_sceneitem_set_crop(stretchItem, &zero_crop);
+					}
+				}
+			}
 		}
 
+		savedStretchItem = stretchItem;
 		stretchItem = nullptr;
 		stretchGroup = nullptr;
 		mouseDown = false;
@@ -834,26 +965,140 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		hoveredPreviewItems.clear();
 		hoveredPreviewItems.push_back(item);
 		selectedItems.clear();
+		UpdateFocusPill();
 	}
 	OBSBasic *main = OBSBasic::Get();
 	OBSDataAutoRelease rwrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);
 
-	auto undo_redo = [](const std::string &data) {
+	auto unified_undo_redo = [](const std::string &data) {
 		OBSDataAutoRelease dat = obs_data_create_from_json(data.c_str());
-		OBSSourceAutoRelease source = obs_get_source_by_uuid(obs_data_get_string(dat, "scene_uuid"));
-		OBSBasic::Get()->SetCurrentScene(source.Get(), true);
+		
+		const char *transform_json = obs_data_get_string(dat, "transform");
+		if (transform_json && *transform_json) {
+			obs_scene_load_transform_states(transform_json);
+		}
 
-		obs_scene_load_transform_states(data.c_str());
+		obs_data_t *crop_wrap = obs_data_get_obj(dat, "crop_filter");
+		if (crop_wrap) {
+			const char *uuid = obs_data_get_string(crop_wrap, "uuid");
+			OBSSourceAutoRelease filter = obs_get_source_by_uuid(uuid);
+			if (filter) {
+				OBSDataAutoRelease settings = obs_data_create_from_json(obs_data_get_string(crop_wrap, "settings"));
+				obs_source_update(filter, settings);
+			}
+			obs_data_release(crop_wrap);
+		}
+
+		obs_data_t *corners_wrap = obs_data_get_obj(dat, "corners_filter");
+		if (corners_wrap) {
+			const char *uuid = obs_data_get_string(corners_wrap, "uuid");
+			OBSSourceAutoRelease filter = obs_get_source_by_uuid(uuid);
+			if (filter) {
+				OBSDataAutoRelease settings = obs_data_create_from_json(obs_data_get_string(corners_wrap, "settings"));
+				obs_source_update(filter, settings);
+			}
+			obs_data_release(corners_wrap);
+		}
+
+		OBSBasicPreview *preview = OBSBasicPreview::Get();
+		if (preview) {
+			preview->update();
+			preview->UpdateFocusPill();
+		}
 	};
 
-	if (wrapper && rwrapper) {
-		std::string undo_data(obs_data_get_json(wrapper));
-		std::string redo_data(obs_data_get_json(rwrapper));
-		if (changed && undo_data.compare(redo_data) != 0) {
+	if (changed && savedStretchItem) {
+		bool diff = false;
+		std::string old_trans(wrapper ? obs_data_get_json(wrapper) : "");
+		std::string new_trans(rwrapper ? obs_data_get_json(rwrapper) : "");
+		if (old_trans != new_trans) {
+			diff = true;
+		}
+
+		obs_source_t *source = obs_sceneitem_get_source(savedStretchItem);
+		obs_source_t *cropFilter = GetCropFilter(source);
+		obs_source_t *cornersFilter = GetCornersFilter(source);
+
+		std::string old_crop_json, new_crop_json;
+		if (cropFilter && initialCropSettings) {
+			obs_data_t *current = obs_source_get_settings(cropFilter);
+			old_crop_json = obs_data_get_json(initialCropSettings);
+			new_crop_json = obs_data_get_json(current);
+			obs_data_release(current);
+			if (old_crop_json != new_crop_json) {
+				diff = true;
+			}
+		}
+
+		std::string old_corners_json, new_corners_json;
+		if (cornersFilter && initialCornersSettings) {
+			obs_data_t *current = obs_source_get_settings(cornersFilter);
+			old_corners_json = obs_data_get_json(initialCornersSettings);
+			new_corners_json = obs_data_get_json(current);
+			obs_data_release(current);
+			if (old_corners_json != new_corners_json) {
+				diff = true;
+			}
+		}
+
+		if (diff) {
+			OBSDataAutoRelease undo_wrapper = obs_data_create();
+			OBSDataAutoRelease redo_wrapper = obs_data_create();
+
+			if (!old_trans.empty()) {
+				obs_data_set_string(undo_wrapper, "transform", old_trans.c_str());
+			}
+			if (!new_trans.empty()) {
+				obs_data_set_string(redo_wrapper, "transform", new_trans.c_str());
+			}
+
+			if (cropFilter && !old_crop_json.empty()) {
+				const char *uuid = obs_source_get_uuid(cropFilter);
+				
+				obs_data_t *c_undo = obs_data_create();
+				obs_data_set_string(c_undo, "uuid", uuid);
+				obs_data_set_string(c_undo, "settings", old_crop_json.c_str());
+				obs_data_set_obj(undo_wrapper, "crop_filter", c_undo);
+				obs_data_release(c_undo);
+
+				obs_data_t *c_redo = obs_data_create();
+				obs_data_set_string(c_redo, "uuid", uuid);
+				obs_data_set_string(c_redo, "settings", new_crop_json.c_str());
+				obs_data_set_obj(redo_wrapper, "crop_filter", c_redo);
+				obs_data_release(c_redo);
+			}
+
+			if (cornersFilter && !old_corners_json.empty()) {
+				const char *uuid = obs_source_get_uuid(cornersFilter);
+
+				obs_data_t *co_undo = obs_data_create();
+				obs_data_set_string(co_undo, "uuid", uuid);
+				obs_data_set_string(co_undo, "settings", old_corners_json.c_str());
+				obs_data_set_obj(undo_wrapper, "corners_filter", co_undo);
+				obs_data_release(co_undo);
+
+				obs_data_t *co_redo = obs_data_create();
+				obs_data_set_string(co_redo, "uuid", uuid);
+				obs_data_set_string(co_redo, "settings", new_corners_json.c_str());
+				obs_data_set_obj(redo_wrapper, "corners_filter", co_redo);
+				obs_data_release(co_redo);
+			}
+
 			main->undo_s.add_action(
 				QTStr("Undo.Transform").arg(obs_source_get_name(main->GetCurrentSceneSource())),
-				undo_redo, undo_redo, undo_data, redo_data);
+				unified_undo_redo, unified_undo_redo,
+				obs_data_get_json(undo_wrapper),
+				obs_data_get_json(redo_wrapper));
 		}
+	}
+
+	if (initialCropSettings) {
+		obs_data_release(initialCropSettings);
+		initialCropSettings = nullptr;
+	}
+	if (initialCornersSettings) {
+		obs_data_release(initialCornersSettings);
+		initialCornersSettings = nullptr;
 	}
 
 	wrapper = nullptr;
@@ -1384,18 +1629,19 @@ void OBSBasicPreview::CropItem(const vec2 &pos)
 	vec3_set(&pos3, pos.x, pos.y, 0.0f);
 	vec3_transform(&pos3, &pos3, &screenToItem);
 
-	obs_sceneitem_crop crop = startCrop;
 	vec2 scale, rawscale;
-
 	obs_sceneitem_get_scale(stretchItem, &rawscale);
 	vec2_set(&scale, boundsType == OBS_BOUNDS_NONE ? rawscale.x : fabsf(rawscale.x),
 		 boundsType == OBS_BOUNDS_NONE ? rawscale.y : fabsf(rawscale.y));
 
+	// In persistent crop mode, startCrop holds FILTER values at the start of the drag.
+	obs_sceneitem_crop sceneCropBase = startCrop;
+
 	vec2 max_tl;
 	vec2 max_br;
 
-	vec2_set(&max_tl, float(-crop.left) * scale.x, float(-crop.top) * scale.y);
-	vec2_set(&max_br, stretchItemSize.x + crop.right * scale.x, stretchItemSize.y + crop.bottom * scale.y);
+	vec2_set(&max_tl, float(-sceneCropBase.left) * scale.x, float(-sceneCropBase.top) * scale.y);
+	vec2_set(&max_br, stretchItemSize.x + sceneCropBase.right * scale.x, stretchItemSize.y + sceneCropBase.bottom * scale.y);
 
 	typedef std::function<float(float, float)> minmax_func_t;
 
@@ -1412,7 +1658,6 @@ void OBSBasicPreview::CropItem(const vec2 &pos)
 	if (stretchFlags & ITEM_LEFT) {
 		float maxX = stretchItemSize.x - (2.0 * scale.x);
 		pos3.x = tl.x = min_x(pos3.x, maxX);
-
 	} else if (stretchFlags & ITEM_RIGHT) {
 		float minX = (2.0 * scale.x);
 		pos3.x = br.x = max_x(pos3.x, minX);
@@ -1421,69 +1666,85 @@ void OBSBasicPreview::CropItem(const vec2 &pos)
 	if (stretchFlags & ITEM_TOP) {
 		float maxY = stretchItemSize.y - (2.0 * scale.y);
 		pos3.y = tl.y = min_y(pos3.y, maxY);
-
 	} else if (stretchFlags & ITEM_BOTTOM) {
 		float minY = (2.0 * scale.y);
 		pos3.y = br.y = max_y(pos3.y, minY);
 	}
 
-#define ALIGN_X (ITEM_LEFT | ITEM_RIGHT)
-#define ALIGN_Y (ITEM_TOP | ITEM_BOTTOM)
-	vec3 newPos;
-	vec3_zero(&newPos);
+	vec2 size;
+	vec2_set(&size, br.x - tl.x, br.y - tl.y);
 
-	uint32_t align_x = (align & ALIGN_X);
-	uint32_t align_y = (align & ALIGN_Y);
-	if (align_x == (stretchFlags & ALIGN_X) && align_x != 0) {
-		newPos.x = pos3.x;
-	} else if (align & ITEM_RIGHT) {
-		newPos.x = stretchItemSize.x;
-	} else if (!(align & ITEM_LEFT)) {
-		newPos.x = stretchItemSize.x * 0.5f;
+	// Handle aspect ratio locking for crop mode
+	if (persistentCropMode && cropAspectIndex > 0) {
+		vec2 targetRatio = {1.0f, 1.0f};
+		if (cropAspectIndex == 1) { // 1:1
+			targetRatio = {1.0f, 1.0f};
+		} else if (cropAspectIndex == 2) { // 16:9
+			targetRatio = {16.0f, 9.0f};
+		} else if (cropAspectIndex == 3) { // 4:3
+			targetRatio = {4.0f, 3.0f};
+		}
+		ClampAspect(tl, br, size, targetRatio);
 	}
 
-	if (align_y == (stretchFlags & ALIGN_Y) && align_y != 0) {
-		newPos.y = pos3.y;
-	} else if (align & ITEM_BOTTOM) {
-		newPos.y = stretchItemSize.y;
-	} else if (!(align & ITEM_TOP)) {
-		newPos.y = stretchItemSize.y * 0.5f;
-	}
-#undef ALIGN_X
-#undef ALIGN_Y
-
-	crop = startCrop;
+	int new_left = startCrop.left;
+	int new_right = startCrop.right;
+	int new_top = startCrop.top;
+	int new_bottom = startCrop.bottom;
 
 	if (stretchFlags & ITEM_LEFT) {
-		crop.left += int(std::round(tl.x / scale.x));
+		new_left += int(std::round(tl.x / scale.x));
 	} else if (stretchFlags & ITEM_RIGHT) {
-		crop.right += int(std::round((stretchItemSize.x - br.x) / scale.x));
+		new_right += int(std::round((stretchItemSize.x - br.x) / scale.x));
 	}
 
 	if (stretchFlags & ITEM_TOP) {
-		crop.top += int(std::round(tl.y / scale.y));
+		new_top += int(std::round(tl.y / scale.y));
 	} else if (stretchFlags & ITEM_BOTTOM) {
-		crop.bottom += int(std::round((stretchItemSize.y - br.y) / scale.y));
+		new_bottom += int(std::round((stretchItemSize.y - br.y) / scale.y));
 	}
 
-	vec3_transform(&newPos, &newPos, &itemToScreen);
+	if (new_left < 0) new_left = 0;
+	if (new_right < 0) new_right = 0;
+	if (new_top < 0) new_top = 0;
+	if (new_bottom < 0) new_bottom = 0;
+
+	vec3 shift;
+	vec3_set(&shift, (float)(new_left - startCrop.left), (float)(new_top - startCrop.top), 0.0f);
+	vec3 newPos;
+	vec3_transform(&newPos, &shift, &itemToScreen);
 	newPos.x = std::round(newPos.x);
 	newPos.y = std::round(newPos.y);
 
-#if 0
-	vec3 curPos;
-	vec3_zero(&curPos);
-	obs_sceneitem_get_pos(stretchItem, (vec2*)&curPos);
-	blog(LOG_DEBUG, "curPos {%d, %d} - newPos {%d, %d}",
-			int(curPos.x), int(curPos.y),
-			int(newPos.x), int(newPos.y));
-	blog(LOG_DEBUG, "crop {%d, %d, %d, %d}",
-			crop.left, crop.top,
-			crop.right, crop.bottom);
-#endif
-
 	obs_sceneitem_defer_update_begin(stretchItem);
-	obs_sceneitem_set_crop(stretchItem, &crop);
+	if (persistentCropMode) {
+		obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+		obs_source_t *cropFilter = GetCropFilter(source);
+		if (cropFilter) {
+			obs_data_t *newSettings = obs_data_create();
+			obs_data_set_int(newSettings, "left", new_left);
+			obs_data_set_int(newSettings, "top", new_top);
+			obs_data_set_int(newSettings, "right", new_right);
+			obs_data_set_int(newSettings, "bottom", new_bottom);
+			obs_data_set_bool(newSettings, "relative", true);
+			obs_source_update(cropFilter, newSettings);
+			obs_data_release(newSettings);
+		}
+	} else {
+		obs_sceneitem_crop sceneCrop = startCrop;
+		if (stretchFlags & ITEM_LEFT) {
+			sceneCrop.left += int(std::round(tl.x / scale.x));
+		} else if (stretchFlags & ITEM_RIGHT) {
+			sceneCrop.right += int(std::round((stretchItemSize.x - br.x) / scale.x));
+		}
+		if (stretchFlags & ITEM_TOP) {
+			sceneCrop.top += int(std::round(tl.y / scale.y));
+		} else if (stretchFlags & ITEM_BOTTOM) {
+			sceneCrop.bottom += int(std::round((stretchItemSize.y - br.y) / scale.y));
+		}
+		obs_sceneitem_set_crop(stretchItem, &sceneCrop);
+	}
+
 	if (boundsType == OBS_BOUNDS_NONE) {
 		obs_sceneitem_set_pos(stretchItem, (vec2 *)&newPos);
 	}
@@ -1681,18 +1942,29 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			if (stretchHandle == ItemHandle::Rot) {
 				RotateItem(pos);
 				setCursor(Qt::ClosedHandCursor);
-			} else if (cropping) {
+			} else if (stretchHandle == ItemHandle::CornerRadiusTopLeft ||
+				   stretchHandle == ItemHandle::CornerRadiusTopRight ||
+				   stretchHandle == ItemHandle::CornerRadiusBottomLeft ||
+				   stretchHandle == ItemHandle::CornerRadiusBottomRight) {
+				ResizeCorners(pos);
+			} else if (cropping || persistentCropMode) {
 				CropItem(pos);
 			} else {
 				StretchItem(pos);
 			}
+			UpdateFocusPill();
 
 		} else if (mouseOverItems) {
 			if (cursor().shape() != Qt::SizeAllCursor) {
 				setCursor(Qt::SizeAllCursor);
 			}
 			selectionBox = false;
-			MoveItems(pos);
+			if (persistentCropMode) {
+				SlipCropItem(pos);
+			} else {
+				MoveItems(pos);
+			}
+			UpdateFocusPill();
 		} else {
 			selectionBox = true;
 			if (!mouseMoved) {
@@ -1790,6 +2062,44 @@ static void DrawSquareAtPos(float x, float y, float pixelRatio)
 	gs_matrix_scale3f(HANDLE_RADIUS * pixelRatio * 2, HANDLE_RADIUS * pixelRatio * 2, 1.0f);
 	gs_draw(GS_TRISTRIP, 0, 0);
 
+	gs_matrix_pop();
+}
+
+static void DrawCircleAtPos(gs_vertbuffer_t *circle, float x, float y, float pixelRatio, gs_eparam_t *colParam)
+{
+	struct vec3 pos;
+	vec3_set(&pos, x, y, 0.0f);
+
+	struct matrix4 matrix;
+	gs_matrix_get(&matrix);
+	vec3_transform(&pos, &pos, &matrix);
+
+	// 1. Draw outer circle (cyan border)
+	const struct vec4 cyan = {0.0f, 0.7f, 1.0f, 1.0f};
+	gs_effect_set_vec4(colParam, &cyan);
+
+	gs_matrix_push();
+	gs_matrix_identity();
+	gs_matrix_translate(&pos);
+	gs_matrix_translate3f(-HANDLE_RADIUS * 1.50f * pixelRatio, -HANDLE_RADIUS * 1.50f * pixelRatio, 0.0f);
+	gs_matrix_scale3f(HANDLE_RADIUS * 3.00f * pixelRatio, HANDLE_RADIUS * 3.00f * pixelRatio, 1.0f);
+
+	gs_load_vertexbuffer(circle);
+	gs_draw(GS_TRISTRIP, 0, 0);
+	gs_matrix_pop();
+
+	// 2. Draw inner circle (white fill)
+	const struct vec4 white = {1.0f, 1.0f, 1.0f, 1.0f};
+	gs_effect_set_vec4(colParam, &white);
+
+	gs_matrix_push();
+	gs_matrix_identity();
+	gs_matrix_translate(&pos);
+	gs_matrix_translate3f(-HANDLE_RADIUS * 0.90f * pixelRatio, -HANDLE_RADIUS * 0.90f * pixelRatio, 0.0f);
+	gs_matrix_scale3f(HANDLE_RADIUS * 1.80f * pixelRatio, HANDLE_RADIUS * 1.80f * pixelRatio, 1.0f);
+
+	gs_load_vertexbuffer(circle);
+	gs_draw(GS_TRISTRIP, 0, 0);
 	gs_matrix_pop();
 }
 
@@ -2087,7 +2397,93 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 	obs_sceneitem_crop crop;
 	obs_sceneitem_get_crop(item, &crop);
 
-	if (info.bounds_type == OBS_BOUNDS_NONE && crop_enabled(&crop)) {
+	obs_source_t *source = obs_sceneitem_get_source(item);
+	obs_source_t *cropFilter = prev->GetCropFilter(source);
+	
+	int f_left = 0, f_right = 0, f_top = 0, f_bottom = 0;
+	if (cropFilter && obs_source_enabled(cropFilter)) {
+		obs_data_t *settings = obs_source_get_settings(cropFilter);
+		f_left = (int)obs_data_get_int(settings, "left");
+		f_right = (int)obs_data_get_int(settings, "right");
+		f_top = (int)obs_data_get_int(settings, "top");
+		f_bottom = (int)obs_data_get_int(settings, "bottom");
+		obs_data_release(settings);
+	}
+
+	int total_left = f_left + crop.left;
+	int total_right = f_right + crop.right;
+	int total_top = f_top + crop.top;
+	int total_bottom = f_bottom + crop.bottom;
+
+	if (prev->persistentCropMode && (total_left > 0 || total_right > 0 || total_top > 0 || total_bottom > 0)) {
+		int base_width = obs_source_get_base_width(source);
+		int base_height = obs_source_get_base_height(source);
+
+		int cropped_width = base_width - total_left - total_right;
+		int cropped_height = base_height - total_top - total_bottom;
+
+		if (cropped_width > 0 && cropped_height > 0) {
+			bool filterWasEnabled = cropFilter && obs_source_enabled(cropFilter);
+			if (filterWasEnabled) {
+				obs_source_set_enabled(cropFilter, false);
+			}
+
+			obs_sceneitem_crop zero_crop = {0, 0, 0, 0};
+			obs_sceneitem_set_crop(item, &zero_crop);
+
+			float x0 = -(float)total_left / cropped_width;
+			float y0 = -(float)total_top / cropped_height;
+
+			gs_matrix_push();
+			gs_matrix_translate3f(x0, y0, 0.0f);
+			gs_matrix_scale3f(1.0f / cropped_width, 1.0f / cropped_height, 1.0f);
+			obs_source_video_render(source);
+			gs_matrix_pop();
+
+			obs_sceneitem_set_crop(item, &crop);
+			if (filterWasEnabled) {
+				obs_source_set_enabled(cropFilter, true);
+			}
+
+			float x1 = (float)(base_width - total_left) / cropped_width;
+			float y1 = (float)(base_height - total_top) / cropped_height;
+
+			gs_eparam_t *colParam = gs_effect_get_param_by_name(prev->solidEffect, "color");
+			const struct vec4 dimColor = {0.0f, 0.0f, 0.0f, 0.6f};
+			gs_effect_set_vec4(colParam, &dimColor);
+
+			gs_technique_t *tech = gs_effect_get_technique(prev->solidEffect, "Solid");
+			gs_technique_begin(tech);
+			gs_technique_begin_pass(tech, 0);
+
+			auto draw_local_quad = [&](float qx0, float qy0, float qx1, float qy1) {
+				gs_matrix_push();
+				gs_matrix_translate3f(qx0, qy0, 0.0f);
+				gs_matrix_scale3f(qx1 - qx0, qy1 - qy0, 1.0f);
+				gs_load_vertexbuffer(main->box);
+				gs_draw(GS_TRISTRIP, 0, 0);
+				gs_matrix_pop();
+			};
+
+			if (total_top > 0) {
+				draw_local_quad(x0, y0, x1, 0.0f);
+			}
+			if (total_bottom > 0) {
+				draw_local_quad(x0, 1.0f, x1, y1);
+			}
+			if (total_left > 0) {
+				draw_local_quad(x0, 0.0f, 0.0f, 1.0f);
+			}
+			if (total_right > 0) {
+				draw_local_quad(1.0f, 0.0f, x1, 1.0f);
+			}
+
+			gs_technique_end_pass(tech);
+			gs_technique_end(tech);
+		}
+	}
+
+	if (info.bounds_type == OBS_BOUNDS_NONE && (crop_enabled(&crop) || prev->persistentCropMode)) {
 #define DRAW_SIDE(side, x1, y1, x2, y2)                                                                \
 	if (hovered && !selected) {                                                                    \
 		gs_eparam_t *colParam = gs_effect_get_param_by_name(prev->solidEffect, "color");       \
@@ -2095,7 +2491,7 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 		while (gs_effect_loop(prev->solidEffect, "Solid")) {                                   \
 			DrawLine(x1, y1, x2, y2, HANDLE_RADIUS *pixelRatio / 2, boxScale);             \
 		}                                                                                      \
-	} else if (crop.side > 0) {                                                                    \
+	} else if (crop.side > 0 || prev->persistentCropMode) {                                        \
 		gs_eparam_t *colParam = gs_effect_get_param_by_name(prev->stripedLineEffect, "color"); \
 		gs_effect_set_vec4(colParam, &green);                                                  \
 		prev->DrawStripedLine(x1, y1, x2, y2, HANDLE_RADIUS *pixelRatio / 2, boxScale);        \
@@ -2138,14 +2534,128 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 	gs_effect_set_vec4(colParam, &red);
 
 	if (selected) {
-		DrawSquareAtPos(0.0f, 0.0f, pixelRatio);
-		DrawSquareAtPos(0.0f, 1.0f, pixelRatio);
-		DrawSquareAtPos(1.0f, 0.0f, pixelRatio);
-		DrawSquareAtPos(1.0f, 1.0f, pixelRatio);
-		DrawSquareAtPos(0.5f, 0.0f, pixelRatio);
-		DrawSquareAtPos(0.0f, 0.5f, pixelRatio);
-		DrawSquareAtPos(0.5f, 1.0f, pixelRatio);
-		DrawSquareAtPos(1.0f, 0.5f, pixelRatio);
+		if (prev->persistentCropMode) {
+			// Draw Rule of Thirds grid
+			gs_eparam_t *colParam = gs_effect_get_param_by_name(prev->solidEffect, "color");
+			vec4 gridColor = {1.0f, 1.0f, 1.0f, 0.25f}; // 25% transparent white
+			gs_effect_set_vec4(colParam, &gridColor);
+
+			while (gs_effect_loop(prev->solidEffect, "Solid")) {
+				// Horizontal lines
+				DrawLine(0.0f, 1.0f / 3.0f, 1.0f, 1.0f / 3.0f, 1.0f * pixelRatio, boxScale);
+				DrawLine(0.0f, 2.0f / 3.0f, 1.0f, 2.0f / 3.0f, 1.0f * pixelRatio, boxScale);
+				// Vertical lines
+				DrawLine(1.0f / 3.0f, 0.0f, 1.0f / 3.0f, 1.0f, 1.0f * pixelRatio, boxScale);
+				DrawLine(2.0f / 3.0f, 0.0f, 2.0f / 3.0f, 1.0f, 1.0f * pixelRatio, boxScale);
+			}
+
+			// Draw Photoshop crop handles!
+			matrix4 modelview;
+			gs_matrix_get(&modelview);
+
+			auto draw_photoshop_handle_at = [&](float lx, float ly, ItemHandle handle) {
+				vec3 pos;
+				vec3_set(&pos, lx, ly, 0.0f);
+				vec3_transform(&pos, &pos, &modelview);
+
+				// Reset matrix to screen space and draw
+				gs_matrix_push();
+				gs_matrix_identity();
+
+				float L = 15.0f * pixelRatio;
+				float T = 4.0f * pixelRatio;
+				float border = 1.0f * pixelRatio;
+
+				vec4 white = {1.0f, 1.0f, 1.0f, 1.0f};
+				vec4 black = {0.0f, 0.0f, 0.0f, 1.0f};
+
+				auto DrawL = [&](float hx1, float hy1, float hx2, float hy2, float vx1, float vy1, float vx2, float vy2, const vec4 &c) {
+					gs_effect_set_vec4(colParam, &c);
+					gs_matrix_push();
+					gs_matrix_translate3f(hx1, hy1, 0.0f);
+					gs_draw_quadf(NULL, 0, hx2 - hx1, hy2 - hy1);
+					gs_matrix_pop();
+
+					gs_matrix_push();
+					gs_matrix_translate3f(vx1, vy1, 0.0f);
+					gs_draw_quadf(NULL, 0, vx2 - vx1, vy2 - vy1);
+					gs_matrix_pop();
+				};
+
+				auto DrawBar = [&](float bx1, float by1, float bx2, float by2, const vec4 &c) {
+					gs_effect_set_vec4(colParam, &c);
+					gs_matrix_push();
+					gs_matrix_translate3f(bx1, by1, 0.0f);
+					gs_draw_quadf(NULL, 0, bx2 - bx1, by2 - by1);
+					gs_matrix_pop();
+				};
+
+				float sx = pos.x;
+				float sy = pos.y;
+
+				if (handle == ItemHandle::TopLeft) {
+					// Black border
+					DrawL(sx - T/2 - border, sy - T/2 - border, sx + L + border, sy + T/2 + border,
+					      sx - T/2 - border, sy - T/2 - border, sx + T/2 + border, sy + L + border, black);
+					// White fill
+					DrawL(sx - T/2, sy - T/2, sx + L, sy + T/2,
+					      sx - T/2, sy - T/2, sx + T/2, sy + L, white);
+				} else if (handle == ItemHandle::TopRight) {
+					// Black border
+					DrawL(sx - L - border, sy - T/2 - border, sx + T/2 + border, sy + T/2 + border,
+					      sx - T/2 - border, sy - T/2 - border, sx + T/2 + border, sy + L + border, black);
+					// White fill
+					DrawL(sx - L, sy - T/2, sx + T/2, sy + T/2,
+					      sx - T/2, sy - T/2, sx + T/2, sy + L, white);
+				} else if (handle == ItemHandle::BottomLeft) {
+					// Black border
+					DrawL(sx - T/2 - border, sy - T/2 - border, sx + L + border, sy + T/2 + border,
+					      sx - T/2 - border, sy - L - border, sx + T/2 + border, sy + T/2 + border, black);
+					// White fill
+					DrawL(sx - T/2, sy - T/2, sx + L, sy + T/2,
+					      sx - T/2, sy - L, sx + T/2, sy + T/2, white);
+				} else if (handle == ItemHandle::BottomRight) {
+					// Black border
+					DrawL(sx - L - border, sy - T/2 - border, sx + T/2 + border, sy + T/2 + border,
+					      sx - T/2 - border, sy - L - border, sx + T/2 + border, sy + T/2 + border, black);
+					// White fill
+					DrawL(sx - L, sy - T/2, sx + T/2, sy + T/2,
+					      sx - T/2, sy - L, sx + T/2, sy + T/2, white);
+				} else if (handle == ItemHandle::TopCenter) {
+					DrawBar(sx - L/2 - border, sy - T/2 - border, sx + L/2 + border, sy + T/2 + border, black);
+					DrawBar(sx - L/2, sy - T/2, sx + L/2, sy + T/2, white);
+				} else if (handle == ItemHandle::BottomCenter) {
+					DrawBar(sx - L/2 - border, sy - T/2 - border, sx + L/2 + border, sy + T/2 + border, black);
+					DrawBar(sx - L/2, sy - T/2, sx + L/2, sy + T/2, white);
+				} else if (handle == ItemHandle::CenterLeft) {
+					DrawBar(sx - T/2 - border, sy - L/2 - border, sx + T/2 + border, sy + L/2 + border, black);
+					DrawBar(sx - T/2, sy - L/2, sx + T/2, sy + L/2, white);
+				} else if (handle == ItemHandle::CenterRight) {
+					DrawBar(sx - T/2 - border, sy - L/2 - border, sx + T/2 + border, sy + L/2 + border, black);
+					DrawBar(sx - T/2, sy - L/2, sx + T/2, sy + L/2, white);
+				}
+
+				gs_matrix_pop();
+			};
+
+			draw_photoshop_handle_at(0.0f, 0.0f, ItemHandle::TopLeft);
+			draw_photoshop_handle_at(1.0f, 0.0f, ItemHandle::TopRight);
+			draw_photoshop_handle_at(0.0f, 1.0f, ItemHandle::BottomLeft);
+			draw_photoshop_handle_at(1.0f, 1.0f, ItemHandle::BottomRight);
+			draw_photoshop_handle_at(0.5f, 0.0f, ItemHandle::TopCenter);
+			draw_photoshop_handle_at(0.5f, 1.0f, ItemHandle::BottomCenter);
+			draw_photoshop_handle_at(0.0f, 0.5f, ItemHandle::CenterLeft);
+			draw_photoshop_handle_at(1.0f, 0.5f, ItemHandle::CenterRight);
+		} else {
+			DrawSquareAtPos(0.0f, 0.0f, pixelRatio);
+			DrawSquareAtPos(0.0f, 1.0f, pixelRatio);
+			DrawSquareAtPos(1.0f, 0.0f, pixelRatio);
+			DrawSquareAtPos(1.0f, 1.0f, pixelRatio);
+			DrawSquareAtPos(0.5f, 0.0f, pixelRatio);
+			DrawSquareAtPos(0.0f, 0.5f, pixelRatio);
+			DrawSquareAtPos(0.5f, 1.0f, pixelRatio);
+			DrawSquareAtPos(1.0f, 0.5f, pixelRatio);
+		}
 
 		if (!prev->circleFill) {
 			gs_render_start(true);
@@ -2159,6 +2669,32 @@ bool OBSBasicPreview::DrawSelectedItem(obs_scene_t *, obs_sceneitem_t *item, voi
 			}
 
 			prev->circleFill = gs_render_save();
+		}
+
+		// Draw corner radius handles if rounded corners filter is active
+		obs_source_t *source = obs_sceneitem_get_source(item);
+		obs_source_t *cornersFilter = OBSBasicPreview::GetCornersFilter(source);
+		if (prev->persistentCornersMode && cornersFilter && obs_source_enabled(cornersFilter)) {
+			obs_data_t *settings = obs_source_get_settings(cornersFilter);
+			float radius = (float)obs_data_get_int(settings, "radius");
+			obs_data_release(settings);
+
+			vec2 size = GetItemSize(item);
+			if (size.x > 0.0f && size.y > 0.0f) {
+				float minOffset = std::min(20.0f, std::min(size.x, size.y) / 4.0f);
+				float visualRadius = std::max(radius, minOffset);
+
+				float nx = visualRadius / size.x;
+				float ny = visualRadius / size.y;
+
+				DrawCircleAtPos(prev->circleFill, nx, ny, pixelRatio, colParam);
+				DrawCircleAtPos(prev->circleFill, 1.0f - nx, ny, pixelRatio, colParam);
+				DrawCircleAtPos(prev->circleFill, nx, 1.0f - ny, pixelRatio, colParam);
+				DrawCircleAtPos(prev->circleFill, 1.0f - nx, 1.0f - ny, pixelRatio, colParam);
+
+				// Reset to red color for other operations
+				gs_effect_set_vec4(colParam, &red);
+			}
 		}
 
 		bool invert = info.scale.y < 0.0f && info.bounds_type == OBS_BOUNDS_NONE;
@@ -2775,4 +3311,449 @@ void OBSBasicPreview::UpdateYScrollBar(float cy)
 
 	QSignalBlocker sig(main->ui->previewYScrollBar);
 	main->ui->previewYScrollBar->setValue(int(-scrollingOffset.y));
+}
+
+void OBSBasicPreview::SetPersistentCropMode(bool enabled)
+{
+	if (persistentCropMode == enabled) return;
+
+	persistentCropMode = enabled;
+
+	if (enabled) {
+		obs_sceneitem_t *item = OBSBasic::Get()->GetCurrentSceneItem();
+		if (item) {
+			// Migrates scene-item crop if it exists when turning crop mode ON
+			obs_source_t *source = obs_sceneitem_get_source(item);
+			if (source) {
+				obs_sceneitem_crop scene_crop;
+				obs_sceneitem_get_crop(item, &scene_crop);
+				if (scene_crop.left > 0 || scene_crop.top > 0 || scene_crop.right > 0 || scene_crop.bottom > 0) {
+					obs_source_t *filter = GetCropFilter(source);
+					if (filter) {
+						obs_data_t *settings = obs_source_get_settings(filter);
+						obs_data_set_int(settings, "left", obs_data_get_int(settings, "left") + scene_crop.left);
+						obs_data_set_int(settings, "top", obs_data_get_int(settings, "top") + scene_crop.top);
+						obs_data_set_int(settings, "right", obs_data_get_int(settings, "right") + scene_crop.right);
+						obs_data_set_int(settings, "bottom", obs_data_get_int(settings, "bottom") + scene_crop.bottom);
+						obs_data_set_bool(settings, "relative", true);
+						obs_source_update(filter, settings);
+						obs_data_release(settings);
+					}
+					obs_sceneitem_crop zero_crop = {0, 0, 0, 0};
+					obs_sceneitem_set_crop(item, &zero_crop);
+				}
+			}
+
+			// Save initial transform state
+			cropModeStartTransform = obs_scene_save_transform_states(OBSBasic::Get()->GetCurrentScene(), true);
+
+			// Save initial crop filter settings
+			obs_source_t *source_item = obs_sceneitem_get_source(item);
+			obs_source_t *filter = GetCropFilter(source_item);
+			if (filter) {
+				cropModeStartFilterSettings = obs_source_get_settings(filter);
+			} else {
+				cropModeStartFilterSettings = nullptr;
+			}
+		}
+	} else {
+		// Clear saved states
+		cropModeStartTransform = nullptr;
+		cropModeStartFilterSettings = nullptr;
+	}
+
+	update();
+	UpdateFocusPill();
+}
+
+void OBSBasicPreview::CancelCrop()
+{
+	obs_sceneitem_t *item = OBSBasic::Get()->GetCurrentSceneItem();
+	if (item) {
+		// Restore crop filter settings
+		obs_source_t *source = obs_sceneitem_get_source(item);
+		obs_source_t *filter = GetCropFilter(source);
+		if (filter && cropModeStartFilterSettings) {
+			obs_source_update(filter, cropModeStartFilterSettings);
+		} else if (filter) {
+			OBSDataAutoRelease empty = obs_data_create();
+			obs_source_update(filter, empty);
+		}
+
+		// Restore transform state
+		if (cropModeStartTransform) {
+			obs_scene_load_transform_states(obs_data_get_json(cropModeStartTransform));
+		}
+	}
+
+	SetPersistentCropMode(false);
+}
+
+void OBSBasicPreview::CommitCrop()
+{
+	obs_sceneitem_t *item = OBSBasic::Get()->GetCurrentSceneItem();
+	if (item && cropModeStartTransform) {
+		std::string old_trans = obs_data_get_json(cropModeStartTransform);
+		OBSDataAutoRelease current_trans = obs_scene_save_transform_states(OBSBasic::Get()->GetCurrentScene(), true);
+		std::string new_trans = obs_data_get_json(current_trans);
+
+		obs_source_t *source = obs_sceneitem_get_source(item);
+		obs_source_t *filter = GetCropFilter(source);
+
+		std::string old_crop_json, new_crop_json;
+		if (filter && cropModeStartFilterSettings) {
+			old_crop_json = obs_data_get_json(cropModeStartFilterSettings);
+			OBSDataAutoRelease current_crop = obs_source_get_settings(filter);
+			new_crop_json = obs_data_get_json(current_crop);
+		}
+
+		if (old_trans != new_trans || old_crop_json != new_crop_json) {
+			OBSDataAutoRelease undo_wrapper = obs_data_create();
+			OBSDataAutoRelease redo_wrapper = obs_data_create();
+
+			obs_data_set_string(undo_wrapper, "transform", old_trans.c_str());
+			obs_data_set_string(redo_wrapper, "transform", new_trans.c_str());
+
+			if (filter) {
+				const char *uuid = obs_source_get_uuid(filter);
+				if (!old_crop_json.empty()) {
+					obs_data_t *c_undo = obs_data_create();
+					obs_data_set_string(c_undo, "uuid", uuid);
+					obs_data_set_string(c_undo, "settings", old_crop_json.c_str());
+					obs_data_set_obj(undo_wrapper, "crop_filter", c_undo);
+					obs_data_release(c_undo);
+				}
+				if (!new_crop_json.empty()) {
+					obs_data_t *c_redo = obs_data_create();
+					obs_data_set_string(c_redo, "uuid", uuid);
+					obs_data_set_string(c_redo, "settings", new_crop_json.c_str());
+					obs_data_set_obj(redo_wrapper, "crop_filter", c_redo);
+					obs_data_release(c_redo);
+				}
+			}
+
+			auto unified_undo_redo = [](const std::string &data) {
+				OBSDataAutoRelease dat = obs_data_create_from_json(data.c_str());
+				const char *transform_json = obs_data_get_string(dat, "transform");
+				if (transform_json && *transform_json) {
+					obs_scene_load_transform_states(transform_json);
+				}
+				obs_data_t *crop_wrap = obs_data_get_obj(dat, "crop_filter");
+				if (crop_wrap) {
+					const char *uuid = obs_data_get_string(crop_wrap, "uuid");
+					OBSSourceAutoRelease filter = obs_get_source_by_uuid(uuid);
+					if (filter) {
+						OBSDataAutoRelease settings = obs_data_create_from_json(obs_data_get_string(crop_wrap, "settings"));
+						obs_source_update(filter, settings);
+					}
+					obs_data_release(crop_wrap);
+				}
+				OBSBasicPreview *preview = OBSBasicPreview::Get();
+				if (preview) {
+					preview->update();
+					preview->UpdateFocusPill();
+				}
+			};
+
+			OBSBasic::Get()->undo_s.add_action(
+				QTStr("Undo.Transform").arg(obs_source_get_name(OBSBasic::Get()->GetCurrentSceneSource())),
+				unified_undo_redo, unified_undo_redo,
+				obs_data_get_json(undo_wrapper),
+				obs_data_get_json(redo_wrapper));
+		}
+	}
+
+	SetPersistentCropMode(false);
+}
+
+void OBSBasicPreview::ResetCropFilter()
+{
+	obs_sceneitem_t *item = OBSBasic::Get()->GetCurrentSceneItem();
+	if (item) {
+		obs_source_t *source = obs_sceneitem_get_source(item);
+		obs_source_t *filter = GetCropFilter(source);
+		if (filter) {
+			OBSDataAutoRelease empty = obs_data_create();
+			obs_source_update(filter, empty);
+		}
+		// Reset position back to initial pos if we had one
+		if (cropModeStartTransform) {
+			obs_scene_load_transform_states(obs_data_get_json(cropModeStartTransform));
+		}
+	}
+	update();
+	UpdateFocusPill();
+}
+
+struct CropFilterFindData {
+	obs_source_t *found = nullptr;
+};
+
+obs_source_t *OBSBasicPreview::GetCropFilter(obs_source_t *source)
+{
+	if (!source) return nullptr;
+
+	obs_source_t *filter = obs_source_get_filter_by_name(source, "Crop/Pad (Pill)");
+	if (filter) {
+		return filter;
+	}
+
+	CropFilterFindData data;
+	obs_source_enum_filters(source, [](obs_source_t *, obs_source_t *filter, void *param) {
+		CropFilterFindData *d = (CropFilterFindData *)param;
+		const char *id = obs_source_get_id(filter);
+		if (strcmp(id, "crop_filter") == 0) {
+			d->found = filter;
+		}
+	}, &data);
+
+	if (data.found) {
+		return data.found;
+	}
+
+	OBSSourceAutoRelease new_filter = obs_source_create("crop_filter", "Crop/Pad (Pill)", nullptr, nullptr);
+	if (new_filter) {
+		obs_source_filter_add(source, new_filter);
+		return new_filter.Get();
+	}
+
+	return nullptr;
+}
+
+obs_source_t *OBSBasicPreview::GetCornersFilter(obs_source_t *source)
+{
+	if (!source) return nullptr;
+
+	struct FindData {
+		obs_source_t *found;
+	} data = {nullptr};
+
+	obs_source_enum_filters(
+		source,
+		[](obs_source_t *, obs_source_t *filter, void *p) {
+			FindData *d = (FindData *)p;
+			if (strcmp(obs_source_get_unversioned_id(filter), "rounded_corners_filter") == 0) {
+				d->found = filter;
+			}
+		},
+		&data);
+
+	return data.found;
+}
+
+void OBSBasicPreview::ResizeCorners(const vec2 &pos)
+{
+	if (!stretchItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+	if (!source) return;
+
+	obs_source_t *filter = GetCornersFilter(source);
+	if (!filter) return;
+
+	// Transform screen pos to local item space
+	vec3 itemPos;
+	vec3_set(&itemPos, pos.x, pos.y, 0.0f);
+	vec3_transform(&itemPos, &itemPos, &screenToItem);
+
+	float w = stretchItemSize.x;
+	float h = stretchItemSize.y;
+	if (w <= 0.0f || h <= 0.0f) return;
+
+	float r = 0.0f;
+	if (stretchHandle == ItemHandle::CornerRadiusTopLeft) {
+		r = (itemPos.x + itemPos.y) / 2.0f;
+	} else if (stretchHandle == ItemHandle::CornerRadiusTopRight) {
+		r = ((w - itemPos.x) + itemPos.y) / 2.0f;
+	} else if (stretchHandle == ItemHandle::CornerRadiusBottomLeft) {
+		r = (itemPos.x + (h - itemPos.y)) / 2.0f;
+	} else if (stretchHandle == ItemHandle::CornerRadiusBottomRight) {
+		r = ((w - itemPos.x) + (h - itemPos.y)) / 2.0f;
+	}
+
+	// Clamp radius mathematically (max is half of the smaller dimension)
+	float maxRadius = std::min(w, h) / 2.0f;
+	r = std::clamp(r, 0.0f, maxRadius);
+
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_int(settings, "radius", (int)r);
+	obs_source_update(filter, settings);
+	obs_data_release(settings);
+}
+
+void OBSBasicPreview::SlipCropItem(const vec2 &pos)
+{
+	if (!stretchItem) return;
+
+	obs_source_t *source = obs_sceneitem_get_source(stretchItem);
+	if (!source) return;
+
+	obs_source_t *filter = GetCropFilter(source);
+	if (!filter) return;
+
+	// Retrieve current crop values
+	int current_left = 0, current_right = 0, current_top = 0, current_bottom = 0;
+	obs_data_t *settings = obs_source_get_settings(filter);
+	current_left = (int)obs_data_get_int(settings, "left");
+	current_right = (int)obs_data_get_int(settings, "right");
+	current_top = (int)obs_data_get_int(settings, "top");
+	current_bottom = (int)obs_data_get_int(settings, "bottom");
+	obs_data_release(settings);
+
+	// Get base uncropped dimensions
+	int base_width = obs_source_get_base_width(source);
+	int base_height = obs_source_get_base_height(source);
+	if (base_width <= 0 || base_height <= 0) return;
+
+	// Map mouse drag delta to item local space
+	vec3 localStart, localEnd;
+	vec3_set(&localStart, mousePos.x, mousePos.y, 0.0f);
+	vec3_set(&localEnd, pos.x, pos.y, 0.0f);
+	vec3_transform(&localStart, &localStart, &screenToItem);
+	vec3_transform(&localEnd, &localEnd, &screenToItem);
+
+	vec2 scale;
+	obs_sceneitem_get_scale(stretchItem, &scale);
+	scale.x = fabsf(scale.x);
+	scale.y = fabsf(scale.y);
+	if (scale.x <= 0.0f || scale.y <= 0.0f) return;
+
+	vec3 localDelta;
+	vec3_sub(&localDelta, &localEnd, &localStart);
+
+	int dx = (int)std::round(localDelta.x / scale.x);
+	int dy = (int)std::round(localDelta.y / scale.y);
+
+	// Slip Crop: Move the crop overlay over the source content.
+	// Dragging right (dx > 0) slides the crop window right over the source.
+	// This decreases the left crop and increases the right crop.
+	int new_left = current_left - dx;
+	int new_right = current_right + dx;
+	int new_top = current_top - dy;
+	int new_bottom = current_bottom + dy;
+
+	// Clamp boundaries so crop values don't go below 0
+	if (new_left < 0) {
+		int diff = -new_left;
+		new_left = 0;
+		new_right = new_right - diff;
+	}
+	if (new_right < 0) {
+		int diff = -new_right;
+		new_right = 0;
+		new_left = new_left - diff;
+	}
+	if (new_top < 0) {
+		int diff = -new_top;
+		new_top = 0;
+		new_bottom = new_bottom - diff;
+	}
+	if (new_bottom < 0) {
+		int diff = -new_bottom;
+		new_bottom = 0;
+		new_top = new_top - diff;
+	}
+
+	// Double check boundaries to make sure they are within source dimensions
+	if (new_left < 0) new_left = 0;
+	if (new_right < 0) new_right = 0;
+	if (new_top < 0) new_top = 0;
+	if (new_bottom < 0) new_bottom = 0;
+
+	if (new_left + new_right >= base_width) {
+		new_left = current_left;
+		new_right = current_right;
+	}
+	if (new_top + new_bottom >= base_height) {
+		new_top = current_top;
+		new_bottom = current_bottom;
+	}
+
+	// Update crop filter settings
+	obs_data_t *newSettings = obs_data_create();
+	obs_data_set_int(newSettings, "left", new_left);
+	obs_data_set_int(newSettings, "top", new_top);
+	obs_data_set_int(newSettings, "right", new_right);
+	obs_data_set_int(newSettings, "bottom", new_bottom);
+	obs_data_set_bool(newSettings, "relative", true);
+	obs_source_update(filter, newSettings);
+	obs_data_release(newSettings);
+}
+
+void OBSBasicPreview::UpdateFocusPill()
+{
+	if (!focusPill) {
+		return;
+	}
+
+	OBSBasic *main = OBSBasic::Get();
+	OBSSceneItem item = main->GetCurrentSceneItem();
+
+	if (!item) {
+		focusPill->UpdateState(nullptr);
+		return;
+	}
+
+	focusPill->UpdateState(item);
+
+	matrix4 boxTransform;
+	obs_sceneitem_get_box_transform(item, &boxTransform);
+
+	vec3 corners[4] = {
+		{{{0.0f, 0.0f, 0.0f}}},
+		{{{1.0f, 0.0f, 0.0f}}},
+		{{{0.0f, 1.0f, 0.0f}}},
+		{{{1.0f, 1.0f, 0.0f}}}
+	};
+
+	float minX = 1e9f, maxX = -1e9f;
+	float minY = 1e9f, maxY = -1e9f;
+
+	float pixelRatio = main->GetDevicePixelRatio();
+
+	for (int i = 0; i < 4; i++) {
+		vec3 scenePos;
+		vec3_transform(&scenePos, &corners[i], &boxTransform);
+
+		// Convert scenePos (canvas coordinates) to widget-relative physical pixels
+		float x = scenePos.x * main->previewScale + main->previewX;
+		float y = scenePos.y * main->previewScale + main->previewY;
+
+		// Convert widget physical pixels to device independent pixels (logical Qt pixels)
+		x /= pixelRatio;
+		y /= pixelRatio;
+
+		if (x < minX) minX = x;
+		if (x > maxX) maxX = x;
+		if (y < minY) minY = y;
+		if (y > maxY) maxY = y;
+	}
+
+	int pillWidth = focusPill->width();
+	int pillHeight = focusPill->height();
+
+	// If the size is uninitialized (e.g. first show), use estimated size
+	if (pillWidth <= 0 || pillHeight <= 0) {
+		pillWidth = 240;
+		pillHeight = 36;
+	}
+
+	int x = int((minX + maxX) / 2.0f - pillWidth / 2.0f);
+	int y = int(minY - pillHeight - 10); // 10 pixels spacing above source
+
+	// Keep the pill widget within the preview boundaries
+	int padding = 10;
+	x = std::clamp(x, padding, this->width() - pillWidth - padding);
+	y = std::clamp(y, padding, this->height() - pillHeight - padding);
+
+	QPoint globalPos = this->mapToGlobal(QPoint(x, y));
+	focusPill->move(globalPos);
+}
+
+bool OBSBasicPreview::eventFilter(QObject *obj, QEvent *event)
+{
+	if (event->type() == QEvent::Move || event->type() == QEvent::Resize) {
+		UpdateFocusPill();
+	}
+	return OBSQTDisplay::eventFilter(obj, event);
 }

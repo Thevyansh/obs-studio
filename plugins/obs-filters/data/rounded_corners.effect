@@ -1,0 +1,78 @@
+#include "color.effect"
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 size;
+uniform float radius;
+
+sampler_state textureSampler {
+	Filter    = Linear;
+	AddressU  = Clamp;
+	AddressV  = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv  = v_in.uv;
+	return v_out;
+}
+
+float4 PSRoundedCorners(VertData v_in) : TARGET
+{
+	float4 rgba = image.Sample(textureSampler, v_in.uv);
+	
+	// Convert normalized UV coordinates to pixel coordinates
+	float2 pixel_pos = v_in.uv * size;
+	
+	float2 corner_dist = float2(0.0, 0.0);
+	bool in_corner = false;
+	
+	// Top-Left corner
+	if (pixel_pos.x < radius && pixel_pos.y < radius) {
+		corner_dist = float2(radius - pixel_pos.x, radius - pixel_pos.y);
+		in_corner = true;
+	}
+	// Top-Right corner
+	else if (pixel_pos.x > size.x - radius && pixel_pos.y < radius) {
+		corner_dist = float2(pixel_pos.x - (size.x - radius), radius - pixel_pos.y);
+		in_corner = true;
+	}
+	// Bottom-Left corner
+	else if (pixel_pos.x < radius && pixel_pos.y > size.y - radius) {
+		corner_dist = float2(radius - pixel_pos.x, pixel_pos.y - (size.y - radius));
+		in_corner = true;
+	}
+	// Bottom-Right corner
+	else if (pixel_pos.x > size.x - radius && pixel_pos.y > size.y - radius) {
+		corner_dist = float2(pixel_pos.x - (size.x - radius), pixel_pos.y - (size.y - radius));
+		in_corner = true;
+	}
+	
+	if (in_corner) {
+		float dist = length(corner_dist);
+		// Apply anti-aliased crop (1-pixel smoothing boundary)
+		float alpha = 1.0 - smoothstep(radius - 1.0, radius, dist);
+		rgba.a *= alpha;
+	}
+	
+	// Pre-multiply RGB by alpha for OBS blending pipeline
+	rgba.rgb *= rgba.a;
+	
+	return rgba;
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSRoundedCorners(v_in);
+	}
+}

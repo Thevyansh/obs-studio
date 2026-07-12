@@ -6,6 +6,8 @@
 
 #include <mutex>
 
+class SourceFocusPill;
+
 #define ITEM_LEFT (1 << 0)
 #define ITEM_RIGHT (1 << 1)
 #define ITEM_TOP (1 << 2)
@@ -28,7 +30,11 @@ enum class ItemHandle : uint32_t {
 	BottomLeft = ITEM_BOTTOM | ITEM_LEFT,
 	BottomCenter = ITEM_BOTTOM,
 	BottomRight = ITEM_BOTTOM | ITEM_RIGHT,
-	Rot = ITEM_ROT
+	Rot = ITEM_ROT,
+	CornerRadiusTopLeft = 100,
+	CornerRadiusTopRight = 101,
+	CornerRadiusBottomLeft = 102,
+	CornerRadiusBottomRight = 103
 };
 
 class OBSBasicPreview : public OBSQTDisplay {
@@ -80,6 +86,14 @@ private:
 	bool updatingXScrollBar = false;
 	bool updatingYScrollBar = false;
 
+	SourceFocusPill *focusPill = nullptr;
+
+public:
+	bool persistentCropMode = false;
+	bool persistentCornersMode = false;
+
+private:
+
 	std::vector<obs_sceneitem_t *> hoveredPreviewItems;
 	std::vector<obs_sceneitem_t *> selectedItems;
 	std::mutex selectMutex;
@@ -106,6 +120,8 @@ private:
 	void ClampAspect(vec3 &tl, vec3 &br, vec2 &size, const vec2 &baseSize);
 	vec3 CalculateStretchPos(const vec3 &tl, const vec3 &br);
 	void CropItem(const vec2 &pos);
+	void ResizeCorners(const vec2 &pos);
+	void SlipCropItem(const vec2 &pos);
 	void StretchItem(const vec2 &pos);
 	void RotateItem(const vec2 &pos);
 
@@ -120,7 +136,16 @@ private:
 	OBSDataAutoRelease wrapper = nullptr;
 	bool changed;
 
+	OBSDataAutoRelease cropModeStartTransform = nullptr;
+	OBSDataAutoRelease cropModeStartFilterSettings = nullptr;
+
 public:
+	int cropAspectIndex = 0;
+	void SetPersistentCropMode(bool enabled);
+	void CommitCrop();
+	void CancelCrop();
+	void ResetCropFilter();
+
 	OBSBasicPreview(QWidget *parent, Qt::WindowFlags flags = Qt::WindowFlags());
 	~OBSBasicPreview();
 
@@ -130,6 +155,7 @@ public:
 
 	virtual void keyPressEvent(QKeyEvent *event) override;
 	virtual void keyReleaseEvent(QKeyEvent *event) override;
+	virtual bool eventFilter(QObject *obj, QEvent *event) override;
 
 	virtual void wheelEvent(QWheelEvent *event) override;
 
@@ -137,6 +163,7 @@ public:
 	virtual void mouseReleaseEvent(QMouseEvent *event) override;
 	virtual void mouseMoveEvent(QMouseEvent *event) override;
 	virtual void enterEvent(QEnterEvent *event) override;
+	static obs_source_t *GetCornersFilter(obs_source_t *source);
 	virtual void leaveEvent(QEvent *event) override;
 
 	void DrawOverflow();
@@ -195,6 +222,11 @@ public:
 	void ClampScrollingOffsets();
 	void UpdateXScrollBar(float cx);
 	void UpdateYScrollBar(float cy);
+
+	void UpdateFocusPill();
+	obs_source_t *GetCropFilter(obs_source_t *source);
+	obs_data_t *initialCropSettings = nullptr;
+	obs_data_t *initialCornersSettings = nullptr;
 
 signals:
 	void scalingChanged(float scalingAmount);

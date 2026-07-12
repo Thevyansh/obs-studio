@@ -56,6 +56,8 @@ target_sources(
     widgets/ModernButton.hpp
     widgets/OBSBasicPreview.cpp
     widgets/OBSBasicPreview.hpp
+    widgets/SourceFocusPill.cpp
+    widgets/SourceFocusPill.hpp
     widgets/OBSBasicStats.cpp
     widgets/OBSBasicStats.hpp
     widgets/OBSBasicStatusBar.cpp
