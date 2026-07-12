@@ -512,13 +512,16 @@ void OBSBasicPreview::GetStretchHandleData(const vec2 &pos, bool ignoreGroup)
 
 void OBSBasicPreview::keyPressEvent(QKeyEvent *event)
 {
-	if (!IsFixedScaling() || event->isAutoRepeat()) {
+	if (event->isAutoRepeat()) {
 		OBSQTDisplay::keyPressEvent(event);
 		return;
 	}
 
 	switch (event->key()) {
 	case Qt::Key_Space:
+		if (!IsFixedScaling()) {
+			SetFixedScaling(true);
+		}
 		setCursor(Qt::OpenHandCursor);
 		scrollMode = true;
 		break;
@@ -546,15 +549,39 @@ void OBSBasicPreview::keyReleaseEvent(QKeyEvent *event)
 
 void OBSBasicPreview::wheelEvent(QWheelEvent *event)
 {
-	if (scrollMode && IsFixedScaling()) {
-		const int delta = event->angleDelta().y();
-		if (delta != 0) {
-			if (delta > 0) {
-				increaseScalingLevel();
-			} else {
-				decreaseScalingLevel();
-			}
+	Qt::KeyboardModifiers modifiers = event->modifiers();
+	const int delta = event->angleDelta().y();
+
+	if (delta != 0 && ((modifiers & (Qt::ControlModifier | Qt::AltModifier)) || (scrollMode && IsFixedScaling()))) {
+		if (!IsFixedScaling()) {
+			SetFixedScaling(true);
 		}
+
+		int32_t newScalingLevel = scalingLevel;
+		if (delta > 0) {
+			newScalingLevel = std::min(scalingLevel + 1, MAX_SCALING_LEVEL);
+		} else {
+			newScalingLevel = std::max(scalingLevel - 1, -MAX_SCALING_LEVEL);
+		}
+
+		float newScalingAmount = pow(ZOOM_SENSITIVITY, float(newScalingLevel));
+		if (newScalingAmount != scalingAmount) {
+			OBSBasic *main = OBSBasic::Get();
+			float pixelRatio = main->GetDevicePixelRatio();
+			QPointF qtPos = event->position();
+			float pm_x = (qtPos.x() - width() / 2.0f) * pixelRatio;
+			float pm_y = (qtPos.y() - height() / 2.0f) * pixelRatio;
+
+			float ratio = newScalingAmount / scalingAmount;
+			scrollingOffset.x = pm_x * (1.0f - ratio) / ratio + scrollingOffset.x;
+			scrollingOffset.y = pm_y * (1.0f - ratio) / ratio + scrollingOffset.y;
+
+			SetScalingLevel(newScalingLevel);
+			emit DisplayResized();
+		}
+
+		event->accept();
+		return;
 	}
 
 	OBSQTDisplay::wheelEvent(event);
@@ -1606,12 +1633,14 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 
 	float pixelRatio = main->GetDevicePixelRatio();
 
-	if (scrollMode && event->buttons() == Qt::LeftButton) {
-		scrollingOffset.x += pixelRatio * (qtPos.x() - scrollingFrom.x);
-		scrollingOffset.y += pixelRatio * (qtPos.y() - scrollingFrom.y);
-		scrollingFrom.x = qtPos.x();
-		scrollingFrom.y = qtPos.y();
-		emit DisplayResized();
+	if (scrollMode) {
+		if (event->buttons() == Qt::LeftButton) {
+			scrollingOffset.x += pixelRatio * (qtPos.x() - scrollingFrom.x);
+			scrollingOffset.y += pixelRatio * (qtPos.y() - scrollingFrom.y);
+			scrollingFrom.x = qtPos.x();
+			scrollingFrom.y = qtPos.y();
+			emit DisplayResized();
+		}
 		return;
 	}
 
@@ -1700,12 +1729,19 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 	}
 }
 
-void OBSBasicPreview::leaveEvent(QEvent *)
+void OBSBasicPreview::enterEvent(QEnterEvent *event)
+{
+	setFocus(Qt::MouseFocusReason);
+	OBSQTDisplay::enterEvent(event);
+}
+
+void OBSBasicPreview::leaveEvent(QEvent *event)
 {
 	std::lock_guard<std::mutex> lock(selectMutex);
 	if (!selectionBox) {
 		hoveredPreviewItems.clear();
 	}
+	OBSQTDisplay::leaveEvent(event);
 }
 
 static void DrawLine(float x1, float y1, float x2, float y2, float thickness, vec2 scale)

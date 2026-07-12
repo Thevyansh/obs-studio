@@ -333,7 +333,9 @@ protected:
 
 	virtual void closeEvent(QCloseEvent *event) override;
 	virtual bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+	virtual void showEvent(QShowEvent *event) override;
 	virtual void changeEvent(QEvent *event) override;
+	virtual void paintEvent(QPaintEvent *event) override;
 
 signals:
 	void mainWindowClosed();
@@ -458,9 +460,12 @@ private:
 
 	QPointer<OBSDock> controlsDock;
 	OBSControlsBar *controlsBar = nullptr;
+	OBSCustomTitleBar *customTitleBar = nullptr;
 	QPointer<OBSDock> mixerDock;
 
 public:
+	inline OBSCustomTitleBar *GetCustomTitleBar() const { return customTitleBar; }
+
 	void AddDockWidget(QDockWidget *dock, Qt::DockWidgetArea area, bool extraBrowser = false);
 	void RemoveDockWidget(const QString &name);
 	bool IsDockObjectNameUsed(const QString &name);

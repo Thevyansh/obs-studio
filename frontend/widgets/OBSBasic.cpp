@@ -19,6 +19,7 @@
 
 #include "OBSBasic.hpp"
 #include "ui-config.h"
+#include <QPainter>
 
 #include "ColorSelect.hpp"
 #include "OBSBasicControls.hpp"
@@ -32,6 +33,8 @@
 #include <windowsx.h>
 #include <dwmapi.h>
 #pragma comment(lib, "dwmapi.lib")
+#include <commctrl.h>
+#pragma comment(lib, "comctl32.lib")
 #endif
 #include "OBSBasicStats.hpp"
 #include "plugin-manager/PluginManager.hpp"
@@ -241,6 +244,115 @@ static void SetCoreModuleNames()
 
 extern void setupDockAction(QDockWidget *dock);
 
+#ifdef _WIN32
+// Subclass procedure installed via SetWindowSubclass() in showEvent().
+// This is more robust than SetWindowLongPtr because it maintains a proper
+// call chain and is not broken by Qt recreating/re-subclassing the window.
+static LRESULT CALLBACK OBSBasicSubclassProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+						 UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+{
+	Q_UNUSED(uIdSubclass);
+	OBSBasic *main = reinterpret_cast<OBSBasic *>(dwRefData);
+
+	switch (uMsg) {
+	case WM_NCCALCSIZE: {
+		if (wParam == TRUE) {
+			NCCALCSIZE_PARAMS *pParams = (NCCALCSIZE_PARAMS *)lParam;
+			int proposedTop = pParams->rgrc[0].top;
+
+			// Let the default window procedure calculate standard borders (thick frame)
+			LRESULT res = DefSubclassProc(hwnd, uMsg, wParam, lParam);
+
+			LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+			if (style & WS_MAXIMIZE) {
+				// Keep default maximized client area calculation to prevent taskbar overlap
+				return res;
+			}
+
+			// Extend client area to the very top of the window frame.
+			// This removes the top border space, while keeping left/right/bottom
+			// default borders calculated by Windows. This avoids extra padding/borders
+			// showing the backdrop on left, right, and bottom.
+			pParams->rgrc[0].top = proposedTop;
+			return res;
+		}
+		break;
+	}
+	case WM_NCHITTEST: {
+		// Let the default window procedure check non-client areas (left/right/bottom resize borders)
+		LRESULT hit = DefSubclassProc(hwnd, uMsg, wParam, lParam);
+		if (hit == HTLEFT || hit == HTRIGHT || hit == HTBOTTOM ||
+		    hit == HTBOTTOMLEFT || hit == HTBOTTOMRIGHT) {
+			return hit;
+		}
+
+		// Since we extended the client area to the very top of the frame, the top resize borders
+		// and top corners are within the client area coordinates. We handle them manually:
+		LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+		if (!(style & WS_MAXIMIZE)) {
+			POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+			ScreenToClient(hwnd, &pt);
+
+			RECT rc;
+			GetClientRect(hwnd, &rc);
+
+			UINT dpi = GetDpiForWindow(hwnd);
+			const int border = MulDiv(6, dpi, 96);
+			const int corner = MulDiv(10, dpi, 96);
+
+			// Top edge & corners
+			if (pt.y < border) {
+				if (pt.x < corner)
+					return HTTOPLEFT;
+				if (pt.x > rc.right - corner)
+					return HTTOPRIGHT;
+				return HTTOP;
+			}
+		}
+
+		// Check if hovering over the custom maximize button (for Windows 11 Snap Layouts support)
+		if (main) {
+			OBSCustomTitleBar *titleBar = main->GetCustomTitleBar();
+			if (titleBar) {
+				POINT screenPt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+				QPoint qScreenPt(screenPt.x, screenPt.y);
+				if (titleBar->hitTestMaximizeButton(qScreenPt))
+					return HTMAXBUTTON;
+			}
+		}
+
+		// Check if mouse is over the title bar drag/caption area.
+		// If it is, return HTCAPTION so the OS handles moving, snapping, and maximizing natively.
+		if (main) {
+			OBSCustomTitleBar *titleBar = main->GetCustomTitleBar();
+			if (titleBar) {
+				POINT screenPt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+				QPoint qScreenPt(screenPt.x, screenPt.y);
+				QPoint localPt = titleBar->mapFromGlobal(qScreenPt);
+
+				if (titleBar->rect().contains(localPt)) {
+					QWidget *child = titleBar->childAt(localPt);
+					// If mouse is not directly on an interactive button or active menu bar item,
+					// treat this as a caption click for dragging.
+					if (!child || child == titleBar || child->objectName() == "titleLabel" || child->objectName() == "logoLabel") {
+						return HTCAPTION;
+					}
+				}
+			}
+		}
+
+		return HTCLIENT;
+	}
+	case WM_NCDESTROY:
+		// Clean up: Windows automatically removes the subclass on WM_NCDESTROY
+		RemoveWindowSubclass(hwnd, OBSBasicSubclassProc, 1);
+		break;
+	}
+
+	return DefSubclassProc(hwnd, uMsg, wParam, lParam);
+}
+#endif
+
 OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new Ui::OBSBasic)
 {
 	collections = {};
@@ -266,13 +378,13 @@ OBSBasic::OBSBasic(QWidget *parent) : OBSMainWindow(parent), undo_s(ui), ui(new 
 	api = InitializeAPIInterface(this);
 
 	ui->setupUi(this);
-
-
-
+	setObjectName("OBSBasic");
 #ifdef _WIN32
 	if (!config_has_user_value(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop")) {
 		config_set_bool(App()->GetUserConfig(), "Appearance", "EnableAcrylicBackdrop", true);
 	}
+	customTitleBar = new OBSCustomTitleBar(this);
+	setMenuWidget(customTitleBar);
 	UpdateAcrylicBackdrop();
 #endif
 	ui->previewDisabledWidget->setVisible(false);
@@ -1820,6 +1932,40 @@ bool OBSBasic::nativeEvent(const QByteArray &eventType, void *message, qintptr *
 	return false;
 }
 
+void OBSBasic::showEvent(QShowEvent *event)
+{
+	QMainWindow::showEvent(event);
+#ifdef _WIN32
+	// Install the subclass procedure on the first show.
+	// By this point, the HWND is fully finalized — setupUi(),
+	// setAttribute(WA_TranslucentBackground), and DWM setup are all done.
+	// SetWindowSubclass is robust and won't be broken by Qt's internal
+	// subclassing, unlike SetWindowLongPtr.
+	static bool subclassInstalled = false;
+	if (!subclassInstalled) {
+		HWND hwnd = (HWND)winId();
+
+		// Remove WS_CAPTION and WS_SYSMENU so DWM does not draw native caption buttons
+		// or title bar frame over the extended Acrylic backdrop area. Keep WS_THICKFRAME
+		// so native resizing borders, Aero snapping, and drop shadows are active.
+		LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+		style &= ~WS_CAPTION;
+		style &= ~WS_SYSMENU;
+		style |= WS_THICKFRAME;
+		SetWindowLongPtr(hwnd, GWL_STYLE, style);
+
+		SetWindowSubclass(hwnd, OBSBasicSubclassProc, 1, (DWORD_PTR)this);
+
+		// Force a frame change so WM_NCCALCSIZE is re-evaluated immediately,
+		// removing the native title bar before the user sees it.
+		SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+			     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+				     SWP_NOZORDER | SWP_NOACTIVATE);
+		subclassInstalled = true;
+	}
+#endif
+}
+
 void OBSBasic::changeEvent(QEvent *event)
 {
 	if (event->type() == QEvent::WindowStateChange) {
@@ -1838,6 +1984,11 @@ void OBSBasic::changeEvent(QEvent *event)
 			if (previewEnabled) {
 				EnablePreviewDisplay(true);
 			}
+		}
+
+		// Update the custom title bar maximize/restore icon
+		if (customTitleBar) {
+			customTitleBar->UpdateMaximizeIcon();
 		}
 	}
 }
@@ -2299,36 +2450,268 @@ void OBSBasic::OpenTransparencySettings()
 
 void OBSBasic::UpdateDockOpacity(int opacityPercentage)
 {
-	double opacity = opacityPercentage / 100.0;
+	// Keep the native window fully opaque — only the painted backgrounds change.
+	setWindowOpacity(1.0);
+
+	// Make all child panels, widgets, separators, docks, lists, and toolbar controls
+	// transparent. This ensures that the only background color visible is the one
+	// painted by OBSBasic::paintEvent over the entire window client area, preventing
+	// double-alpha layering.
+	QString style = 
+		"QMainWindow#OBSBasic { background-color: transparent !important; background: transparent !important; }"
+		"QWidget#OBSTitleContainer { background-color: transparent !important; background: transparent !important; }"
+		"OBSCustomTitleBar { background-color: transparent !important; background: transparent !important; }"
+		"QMenuBar { background-color: transparent !important; background: transparent !important; }"
+		"QStatusBar { background-color: transparent !important; background: transparent !important; }"
+		"OBSBasicStatusBar { background-color: transparent !important; background: transparent !important; }"
+		"QWidget#contextContainer {"
+		"  background: transparent !important;"
+		"  background-color: transparent !important;"
+		"  border: none !important;"
+		"  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;"
+		"  margin: 0px !important;"
+		"  padding: 6px 12px !important;"
+		"}"
+		"QLabel#contextSourceLabel {"
+		"  color: rgba(255, 255, 255, 0.85) !important;"
+		"  font-size: 12px !important;"
+		"  font-weight: bold !important;"
+		"  margin-right: 12px !important;"
+		"}"
+		"QWidget#contextContainer QPushButton {"
+		"  background-color: rgba(255, 255, 255, 0.06) !important;"
+		"  border: 1px solid rgba(255, 255, 255, 0.12) !important;"
+		"  border-radius: 4px !important;"
+		"  color: #eeeeee !important;"
+		"  padding: 2px 10px !important;"
+		"  margin: 0px 3px !important;"
+		"  font-size: 11px !important;"
+		"  font-weight: bold !important;"
+		"  height: 24px !important;"
+		"  max-height: 24px !important;"
+		"}"
+		"QWidget#contextContainer QPushButton:hover {"
+		"  background-color: rgba(255, 255, 255, 0.15) !important;"
+		"  border-color: rgba(255, 255, 255, 0.25) !important;"
+		"  color: white !important;"
+		"}"
+		"QWidget#contextContainer QPushButton:pressed {"
+		"  background-color: rgba(255, 255, 255, 0.22) !important;"
+		"}"
+		"QWidget#contextContainer QPushButton:disabled {"
+		"  background-color: transparent !important;"
+		"  border-color: rgba(255, 255, 255, 0.04) !important;"
+		"  color: rgba(255, 255, 255, 0.3) !important;"
+		"}"
+		"QWidget#contextContainer QToolButton,"
+		"QWidget#contextContainer QComboBox {"
+		"  background-color: rgba(255, 255, 255, 0.06) !important;"
+		"  border: 1px solid rgba(255, 255, 255, 0.12) !important;"
+		"  border-radius: 4px !important;"
+		"  color: #eeeeee !important;"
+		"  padding: 2px 6px !important;"
+		"  height: 24px !important;"
+		"  max-height: 24px !important;"
+		"  font-size: 11px !important;"
+		"}"
+		"QWidget#contextContainer QToolButton:hover,"
+		"QWidget#contextContainer QComboBox:hover {"
+		"  background-color: rgba(255, 255, 255, 0.15) !important;"
+		"  border-color: rgba(255, 255, 255, 0.25) !important;"
+		"}"
+		"QWidget#centralwidget { background-color: transparent !important; background: transparent !important; }"
+		"QWidget#previewXContainer { background-color: transparent !important; background: transparent !important; }"
+		"QDockWidget { background-color: transparent !important; background: transparent !important; }"
+		"QDockWidget::title { background-color: transparent !important; background: transparent !important; }"
+		"OBSDock > QWidget { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"ModernDock { background-color: transparent !important; background: transparent !important; }"
+		"ModernDock > QWidget { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"ModernDock::title { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"QAbstractItemView { background-color: transparent !important; background: transparent !important; }"
+		"SourceTree { background-color: transparent !important; background: transparent !important; }"
+		"SceneTree { background-color: transparent !important; background: transparent !important; }"
+		"SourceTreeItem { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"VolumeControl { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"VolumeMeter { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"QGroupBox { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"QScrollArea, QScrollArea > QWidget, QScrollArea > QWidget > QWidget { background-color: transparent !important; background: transparent !important; border: none !important; }"
+		"QMainWindow::separator { background-color: transparent !important; background: transparent !important; }"
+		"QSplitter::handle { background-color: transparent !important; background: transparent !important; }"
+		"#controlsFrame { background-color: transparent !important; background: transparent !important; }"
+		"QFrame { background-color: transparent !important; }"
+		"SourceToolbar, MediaControls { background-color: transparent !important; background: transparent !important; }"
+		
+		// Global custom modern scrollbars
+		"QScrollBar:vertical {"
+		"  border: none;"
+		"  background: transparent;"
+		"  width: 6px;"
+		"  margin: 0px;"
+		"}"
+		"QScrollBar::handle:vertical {"
+		"  background: rgba(255, 255, 255, 0.20) !important;"
+		"  min-height: 20px;"
+		"  border-radius: 3px;"
+		"}"
+		"QScrollBar::handle:vertical:hover {"
+		"  background: rgba(255, 255, 255, 0.45) !important;"
+		"}"
+		"QScrollBar::handle:vertical:pressed {"
+		"  background: #a2d2ff !important;"
+		"}"
+		"QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {"
+		"  border: none !important;"
+		"  background: none !important;"
+		"  height: 0px !important;"
+		"}"
+		"QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {"
+		"  background: none !important;"
+		"}"
+		"QScrollBar:horizontal {"
+		"  border: none;"
+		"  background: transparent;"
+		"  height: 6px;"
+		"  margin: 0px;"
+		"}"
+		"QScrollBar::handle:horizontal {"
+		"  background: rgba(255, 255, 255, 0.20) !important;"
+		"  min-width: 20px;"
+		"  border-radius: 3px;"
+		"}"
+		"QScrollBar::handle:horizontal:hover {"
+		"  background: rgba(255, 255, 255, 0.45) !important;"
+		"}"
+		"QScrollBar::handle:horizontal:pressed {"
+		"  background: #a2d2ff !important;"
+		"}"
+		"QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {"
+		"  border: none !important;"
+		"  background: none !important;"
+		"  width: 0px !important;"
+		"}"
+		"QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {"
+		"  background: none !important;"
+		"}"
+		
+		// Status bar - hide vertical line separators, space out elements cleanly
+		"OBSBasicStatusBar {"
+		"  background-color: transparent !important;"
+		"  background: transparent !important;"
+		"  border: none !important;"
+		"}"
+		"OBSBasicStatusBar QFrame {"
+		"  background: transparent !important;"
+		"  border: none !important;"
+		"}"
+		"OBSBasicStatusBar QLabel {"
+		"  color: rgba(255, 255, 255, 0.70) !important;"
+		"  font-size: 11px !important;"
+		"  font-weight: bold !important;"
+		"  padding: 0px 8px !important;"
+		"}"
+		
+		// Preview zoom controls - flat, compact, modern style
+		"QPushButton#previewZoomOutButton,"
+		"QPushButton#previewZoomInButton {"
+		"  background-color: rgba(255, 255, 255, 0.05) !important;"
+		"  border: 1px solid rgba(255, 255, 255, 0.1) !important;"
+		"  border-radius: 3px !important;"
+		"  width: 18px !important;"
+		"  height: 18px !important;"
+		"  min-width: 18px !important;"
+		"  max-width: 18px !important;"
+		"  min-height: 18px !important;"
+		"  max-height: 18px !important;"
+		"  padding: 0px !important;"
+		"  margin: 0px 1px !important;"
+		"}"
+		"QPushButton#previewZoomOutButton:hover,"
+		"QPushButton#previewZoomInButton:hover {"
+		"  background-color: rgba(255, 255, 255, 0.15) !important;"
+		"  border-color: rgba(255, 255, 255, 0.25) !important;"
+		"}"
+		"OBSPreviewScalingLabel#previewScalePercent {"
+		"  color: rgba(255, 255, 255, 0.8) !important;"
+		"  font-size: 11px !important;"
+		"  font-weight: bold !important;"
+		"  padding: 0px 4px !important;"
+		"}"
+		"OBSPreviewScalingComboBox#previewScalingMode {"
+		"  background-color: rgba(255, 255, 255, 0.05) !important;"
+		"  border: 1px solid rgba(255, 255, 255, 0.1) !important;"
+		"  border-radius: 4px !important;"
+		"  color: #eeeeee !important;"
+		"  padding: 2px 18px 2px 6px !important;"
+		"  height: 18px !important;"
+		"  min-height: 18px !important;"
+		"  max-height: 18px !important;"
+		"  font-size: 11px !important;"
+		"}"
+		"OBSPreviewScalingComboBox#previewScalingMode:hover {"
+		"  background-color: rgba(255, 255, 255, 0.15) !important;"
+		"  border-color: rgba(255, 255, 255, 0.25) !important;"
+		"}"
+		"OBSPreviewScalingComboBox#previewScalingMode::drop-down {"
+		"  border: none !important;"
+		"  width: 14px !important;"
+		"}"
+		"OBSPreviewScalingComboBox#previewScalingMode::down-arrow {"
+		"  image: url(theme:Dark/settings/down.svg) !important;"
+		"  width: 8px !important;"
+		"  height: 8px !important;"
+		"}"
+		
+		// Preview Scrollbar Overrides
+		"#previewXScrollBar, #previewYScrollBar {"
+		"  background: rgba(255, 255, 255, 0.05) !important;"
+		"  border: none !important;"
+		"  border-radius: 4px !important;"
+		"}"
+		"#previewXScrollBar {"
+		"  height: 8px !important;"
+		"}"
+		"#previewYScrollBar {"
+		"  width: 8px !important;"
+		"}"
+		"#previewXScrollBar::handle, #previewYScrollBar::handle {"
+		"  background: rgba(255, 255, 255, 0.3) !important;"
+		"  border-radius: 4px !important;"
+		"  margin: 0px !important;"
+		"}"
+		"#previewXScrollBar::handle:hover, #previewYScrollBar::handle:hover {"
+		"  background: rgba(255, 255, 255, 0.5) !important;"
+		"}"
+		"#previewXScrollBar::handle:pressed, #previewYScrollBar::handle:pressed {"
+		"  background: #a2d2ff !important;"
+		"}"
+		"#previewXScrollBar::add-line, #previewXScrollBar::sub-line,"
+		"#previewYScrollBar::add-line, #previewYScrollBar::sub-line {"
+		"  width: 0px !important;"
+		"  height: 0px !important;"
+		"  border: none !important;"
+		"  background: none !important;"
+		"}";
+
+	setStyleSheet(style);
+	update();
 
 	for (ModernDock *dock : findChildren<ModernDock *>()) {
 		dock->UpdateAcrylic();
 	}
+}
 
-	if (ui && ui->menubar) {
-		QString menuBarQss = QString("QMenuBar { background: rgba(0, 0, 0, %1) !important; }").arg(opacity);
-		ui->menubar->setStyleSheet(menuBarQss);
-	}
+void OBSBasic::paintEvent(QPaintEvent *event)
+{
+	QMainWindow::paintEvent(event);
 
-	if (ui && ui->statusbar) {
-		QString statusBarQss = QString(
-			"QStatusBar { background: rgba(0, 0, 0, %1) !important; }"
-			"OBSBasicStatusBar { background: rgba(0, 0, 0, %1) !important; }"
-		).arg(opacity);
-		ui->statusbar->setStyleSheet(statusBarQss);
-	}
-
-	QWidget *contextContainer = findChild<QWidget *>("contextContainer");
-	if (contextContainer) {
-		QString contextQss = QString("background: rgba(0, 0, 0, %1) !important;").arg(opacity);
-		contextContainer->setStyleSheet(contextQss);
-	}
-
-	QWidget *previewXContainer = findChild<QWidget *>("previewXContainer");
-	if (previewXContainer) {
-		QString previewXQss = QString("background: rgba(0, 0, 0, %1) !important;").arg(opacity);
-		previewXContainer->setStyleSheet(previewXQss);
-	}
+	QPainter painter(this);
+	int opacityPercentage = config_get_int(App()->GetUserConfig(), "Appearance", "DockOpacity");
+	double opacity = opacityPercentage / 100.0;
+	
+	// Paint the master translucent background over the entire window client area.
+	// This will shade all separators, docking corners, menu areas, and custom title bars evenly.
+	QColor bgColor(29, 31, 38, static_cast<int>(opacity * 255));
+	painter.fillRect(rect(), bgColor);
 }
 
 void OBSBasic::UpdateAcrylicBackdrop()
