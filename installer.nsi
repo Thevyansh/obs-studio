@@ -1,9 +1,9 @@
 ﻿!include "MUI2.nsh"
 
-Name "OBS Studio Custom"
-OutFile "OBS_Studio_Custom_Installer.exe"
-InstallDir "$PROGRAMFILES64\obs-studio-custom"
-InstallDirRegKey HKLM "Software\OBS Studio Custom" "Install_Dir"
+Name "OBS Studio"
+OutFile "OBS_Studio_Installer.exe"
+InstallDir "$PROGRAMFILES64\obs-studio"
+InstallDirRegKey HKLM "Software\OBS Studio" "Install_Dir"
 
 RequestExecutionLevel admin
 
@@ -24,12 +24,12 @@ RequestExecutionLevel admin
 
 Section "OBS Studio Core" SecCore
   SetRegView 64
-  WriteRegStr HKLM "Software\OBS Studio Custom" "Install_Dir" "$INSTDIR"
+  WriteRegStr HKLM "Software\OBS Studio" "Install_Dir" "$INSTDIR"
   
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBSStudioCustom" "DisplayName" "OBS Studio (Custom Transparent UI)"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBSStudioCustom" "UninstallString" "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBSStudioCustom" "DisplayIcon" "$INSTDIR\bin\64bit\obs64.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBSStudioCustom" "Publisher" "Thevyansh"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBS-Studio" "DisplayName" "OBS Studio"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBS-Studio" "UninstallString" "$INSTDIR\uninstall.exe"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBS-Studio" "DisplayIcon" "$INSTDIR\bin\64bit\obs64.exe"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBS-Studio" "Publisher" "OBS Project"
   
   SetOutPath "$INSTDIR\C:\Users\thevy\Documents\OBS Design Improvement\build_x64\rundir\Release\bin\64bit"
   File "C:\Users\thevy\Documents\OBS Design Improvement\build_x64\rundir\Release\bin\64bit\avcodec-62.dll"
@@ -2291,8 +2291,8 @@ SectionEnd
 
 Section "Uninstall"
   SetRegView 64
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBSStudioCustom"
-  DeleteRegKey HKLM "Software\OBS Studio Custom"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OBS-Studio"
+  DeleteRegKey HKLM "Software\OBS Studio"
 
   Delete "$INSTDIR\C:\Users\thevy\Documents\OBS Design Improvement\build_x64\rundir\Release\bin\64bit\avcodec-62.dll"
   Delete "$INSTDIR\C:\Users\thevy\Documents\OBS Design Improvement\build_x64\rundir\Release\bin\64bit\avdevice-62.dll"
