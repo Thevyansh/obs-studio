@@ -3,10 +3,7 @@
 #include "OBSQTDisplay.hpp"
 
 #include <graphics/matrix4.h>
-
 #include <mutex>
-
-class SourceFocusPill;
 
 #define ITEM_LEFT (1 << 0)
 #define ITEM_RIGHT (1 << 1)
@@ -88,8 +85,6 @@ private:
 	bool updatingXScrollBar = false;
 	bool updatingYScrollBar = false;
 	OBSBetterSourceToolbar *sourceToolbar = nullptr;
-
-	SourceFocusPill *focusPill = nullptr;
 
 public:
 	bool persistentCropMode = false;
@@ -228,7 +223,6 @@ public:
 	void UpdateXScrollBar(float cx);
 	void UpdateYScrollBar(float cy);
 
-	void UpdateFocusPill();
 	obs_source_t *GetCropFilter(obs_source_t *source);
 	obs_data_t *initialCropSettings = nullptr;
 	obs_data_t *initialCornersSettings = nullptr;
