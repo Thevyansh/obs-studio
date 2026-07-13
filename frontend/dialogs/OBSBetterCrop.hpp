@@ -174,6 +174,7 @@ class OBSBetterSourceToolbar : public QWidget {
 public:
 	qreal transitionProgress() const { return transitionProgressVal; }
 	void setTransitionProgress(qreal val);
+	void UpdateState();
 
 protected:
 	virtual void paintEvent(QPaintEvent *event) override;
@@ -181,7 +182,6 @@ protected:
 	virtual void moveEvent(QMoveEvent *event) override;
 
 private slots:
-	void UpdateState();
 	void OnCropClicked();
 	void OnTransformClicked();
 	void OnVisibilityClicked();

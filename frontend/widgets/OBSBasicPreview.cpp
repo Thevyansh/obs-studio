@@ -721,7 +721,7 @@ void OBSBasicPreview::mousePressEvent(QMouseEvent *event)
 	}
 
 	changed = false;
-	UpdateFocusPill();
+	if (sourceToolbar) sourceToolbar->UpdateState();
 }
 
 void OBSBasicPreview::UpdateCursor(uint32_t &flags)
@@ -938,7 +938,7 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		hoveredPreviewItems.clear();
 		hoveredPreviewItems.push_back(item);
 		selectedItems.clear();
-		UpdateFocusPill();
+		if (sourceToolbar) sourceToolbar->UpdateState();
 	}
 	OBSBasic *main = OBSBasic::Get();
 	OBSDataAutoRelease rwrapper = obs_scene_save_transform_states(main->GetCurrentScene(), true);
@@ -976,7 +976,7 @@ void OBSBasicPreview::mouseReleaseEvent(QMouseEvent *event)
 		OBSBasicPreview *preview = OBSBasicPreview::Get();
 		if (preview) {
 			preview->update();
-			preview->UpdateFocusPill();
+			if (preview->sourceToolbar) preview->sourceToolbar->UpdateState();
 		}
 	};
 
@@ -1923,7 +1923,7 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			} else {
 				StretchItem(pos);
 			}
-			UpdateFocusPill();
+			if (sourceToolbar) sourceToolbar->UpdateState();
 
 		} else if (mouseOverItems) {
 			if (cursor().shape() != Qt::SizeAllCursor) {
@@ -1935,7 +1935,7 @@ void OBSBasicPreview::mouseMoveEvent(QMouseEvent *event)
 			} else {
 				MoveItems(pos);
 			}
-			UpdateFocusPill();
+			if (sourceToolbar) sourceToolbar->UpdateState();
 		} else {
 			selectionBox = true;
 			if (!mouseMoved) {
@@ -3395,7 +3395,7 @@ void OBSBasicPreview::SetPersistentCropMode(bool enabled)
 	}
 
 	update();
-	UpdateFocusPill();
+	if (sourceToolbar) sourceToolbar->UpdateState();
 }
 
 void OBSBasicPreview::CancelCrop()
@@ -3483,7 +3483,7 @@ void OBSBasicPreview::CommitCrop()
 				OBSBasicPreview *preview = OBSBasicPreview::Get();
 				if (preview) {
 					preview->update();
-					preview->UpdateFocusPill();
+					if (preview->sourceToolbar) preview->sourceToolbar->UpdateState();
 				}
 			};
 
@@ -3514,7 +3514,7 @@ void OBSBasicPreview::ResetCropFilter()
 		}
 	}
 	update();
-	UpdateFocusPill();
+	if (sourceToolbar) sourceToolbar->UpdateState();
 }
 
 struct CropFilterFindData {
